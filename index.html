@@ -101,13 +101,14 @@ details summary::-webkit-details-marker{display:none}
     <label for="cnae">Atividade (CNAE)</label>
     <input id="cnae" list="dl-cnae" placeholder="Ex.: restaurante, 5611-2/01">
     <datalist id="dl-cnae"></datalist>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="csec">Principal ou secundária</label>
   </div>
   <div class="acts"><button class="pri" id="go" type="submit">Buscar leads</button><button class="sec" id="stop" type="button" hidden>Parar</button></div>
   <p class="hint" id="resumo">Mostrando só empresas ativas e com telefone.</p>
   <details id="mais"><summary>Mais filtros</summary>
   <fieldset style="margin-top:10px"><legend>Filtrar resultados</legend>
     <div><label for="sit">Situação cadastral</label>
-      <select id="sit"><option value="ATIVA">Ativa</option><option value="">Todas</option><option value="INAPTA">Inapta</option><option value="SUSPENSA">Suspensa</option><option value="BAIXADA">Baixada</option></select></div>
+      <select id="sit"><option value="ATIVA">Ativa</option><option value="">Todas</option><option value="INAPTA">Inapta</option><option value="SUSPENSA">Suspensa</option><option value="BAIXADA">Baixada</option><option value="NULA">Nula</option></select></div>
     <div><label for="porte">Porte</label>
       <select id="porte"><option value="">Todos</option><option value="MEI">Só MEI</option><option value="NOMEI">Sem MEI</option><option value="MICRO EMPRESA">Microempresa</option><option value="EMPRESA DE PEQUENO PORTE">Pequeno porte</option><option value="DEMAIS">Médio e grande (demais)</option></select></div>
     <div class="row2">
@@ -116,7 +117,6 @@ details summary::-webkit-details-marker{display:none}
     </div>
     <label class="chk"><input type="checkbox" id="ctel" checked>Com telefone</label>
     <label class="chk"><input type="checkbox" id="ccel">Com celular (WhatsApp)</label>
-    <label class="chk"><input type="checkbox" id="cmail">Com e-mail</label>
     <label class="chk"><input type="checkbox" id="cmat">Só matriz</label>
     <div><label for="q">Palavra no nome</label><input id="q" placeholder="Ex.: pizzaria"></div>
   </fieldset>
@@ -271,7 +271,9 @@ const fTel=t=>{t=dig(t);if(t.length<10)return t;const d=t.slice(0,2),n=t.slice(2
 const fData=d=>d&&/^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):(d||'');
 const fMoney=v=>v==null||v===''?'':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
 const cap=s=>String(s||'').toLowerCase().replace(/(^|[\s/(-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()).replace(/ (E|De|Da|Do|Das|Dos|Em|Com|Para|Por|A|O|As|Os|No|Na|Nos|Nas)(?= )/g,m=>m.toLowerCase()).replace(/\b(Ltda|Me|Epp|S\/a|Eireli)\b/g,m=>m.toUpperCase());
-const tels=r=>[r.ddd_telefone_1,r.ddd_telefone_2].map(dig).filter(t=>t.length>=10);
+/* A Receita entrega telefones com 55 ou 0 na frente e celulares antigos sem o nono dígito */
+const normTel=t=>{t=dig(t);if(t.length>=12&&t.startsWith('55'))t=t.slice(2);if(t.length>=11&&t[0]==='0')t=t.slice(1);if(t.length===10&&'6789'.includes(t[2]))t=t.slice(0,2)+'9'+t.slice(2);return t};
+const tels=r=>[...new Set([r.ddd_telefone_1,r.ddd_telefone_2].map(normTel).filter(t=>(t.length===10||t.length===11)&&t[0]!=='0'&&t[1]!=='0'&&!/^(\d)\1+$/.test(t.slice(-8))))];
 const isCel=t=>t.length===11&&t[2]==='9';
 const ini=n=>{const w=String(n||'').replace(/\b(LTDA|ME|EPP|EIRELI|S\/A|SA|DE|DA|DO|DAS|DOS|E)\b/gi,' ').trim().split(/\s+/).filter(Boolean);return((w[0]||'?')[0]+((w[1]||'')[0]||'')).toUpperCase()};
 const mail=r=>{const e=String(r.email||'').trim().toLowerCase();return e.includes('@')?e:''};
@@ -281,7 +283,7 @@ const matriz=r=>r.identificador_matriz_filial==1||/MATRIZ/i.test(r.descricao_ide
 const nome=r=>r.nome_fantasia&&r.nome_fantasia.trim()?r.nome_fantasia:r.razao_social;
 const idade=r=>{const d=Date.parse(r.data_inicio_atividade);return isNaN(d)?0:(Date.now()-d)/31557600000};
 const end=r=>[[r.descricao_tipo_de_logradouro,r.logradouro].filter(Boolean).join(' '),r.numero,r.complemento,r.bairro].filter(x=>x&&String(x).trim()).join(', ');
-function score(r){const t=tels(r);let s=0;if(t.length)s+=25;if(t.some(isCel))s+=15;if(mail(r))s+=20;if(matriz(r))s+=10;const a=idade(r);s+=a>=5?15:a>=2?10:a>=1?5:0;const c=+r.capital_social||0;s+=c>=500000?15:c>=100000?10:c>=20000?5:0;return Math.min(100,s)}
+function score(r){const t=tels(r);let s=0;if(t.length)s+=30;if(t.some(isCel))s+=20;if(matriz(r))s+=10;const a=idade(r);s+=a>=5?20:a>=2?13:a>=1?6:0;const c=+r.capital_social||0;s+=c>=500000?20:c>=100000?13:c>=20000?6:0;return Math.min(100,s)}
 
 /* ---------- filtros locais ---------- */
 function pass(r){
@@ -290,7 +292,7 @@ function pass(r){
   if(p==='MEI'&&pr!=='MEI')return false;if(p==='NOMEI'&&pr==='MEI')return false;
   if(p&&p!=='MEI'&&p!=='NOMEI'&&pr!==p)return false;
   const t=tels(r);if($('ctel').checked&&!t.length)return false;if($('ccel').checked&&!t.some(isCel))return false;
-  if($('cmail').checked&&!mail(r))return false;if($('cmat').checked&&!matriz(r))return false;
+  if($('cmat').checked&&!matriz(r))return false;
   const d=$('desde').value;if(d&&!(String(r.data_inicio_atividade||'')>=d))return false;
   const c=+$('cap').value||0;if(c&&(+r.capital_social||0)<c)return false;
   const q=$('q').value.trim().toLowerCase();if(q&&!((r.razao_social||'')+' '+(r.nome_fantasia||'')).toLowerCase().includes(q))return false;
@@ -347,7 +349,7 @@ async function run(more){
   if(mc===null){toast('Não achei essa cidade em '+uf+'. Confira o estado ou escolha uma da lista.');return}
   if(cc===null){toast('Atividade não encontrada. Escolha uma da lista ou digite o código CNAE.');return}
   if(!mc&&!cc){toast('Escolha uma cidade ou uma atividade.');return}
-  const qs=mc?new URLSearchParams({municipio:mc}):new URLSearchParams({uf});if(cc)qs.set('cnae_fiscal',cc);qs.set('limit','1000');
+  const qs=mc?new URLSearchParams({municipio:mc}):new URLSearchParams({uf});if(cc)qs.set($('csec').checked?'cnae':'cnae_fiscal',cc);qs.set('limit','1000');
   const key=qs.toString();
   if(!more||key!==lastQ){raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
   else if(!cursor)return;
@@ -381,14 +383,14 @@ function rowHtml(r,i,list){const t=tels(r),c=dig(r.cnpj),s=store[c],sc=score(r);
 const thead='<thead><tr><th>Empresa</th><th>Atividade e local</th><th>Contato</th><th>Abertura</th><th>Pontos</th></tr></thead>';
 let cur=[];
 function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hidden=false;
-  const n=l.length,pc=x=>Math.round(x/n*100)+'%',cel=l.filter(r=>tels(r).some(isCel)).length,em=l.filter(r=>mail(r)).length;
+  const n=l.length,pc=x=>Math.round(x/n*100)+'%',cel=l.filter(r=>tels(r).some(isCel)).length,fx=l.filter(r=>tels(r).length&&!tels(r).some(isCel)).length;
   const ids=l.map(idade).filter(Boolean),med=ids.length?ids.reduce((a,b)=>a+b,0)/ids.length:0,sc=Math.round(l.reduce((a,r)=>a+score(r),0)/n);
   const by=(f)=>{const m={};for(const r of l){const k=f(r);if(k)m[k]=(m[k]||0)+1}return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,5)};
   const bars=(t,arr)=>{const mx=arr[0]?arr[0][1]:1;return`<div class="wide"><h4>${t}</h4>${arr.map(([k,v])=>`<div class="hb"><div><i style="width:${v/mx*100}%"></i><em>${esc(cap(k))}</em></div><s>${v}</s></div>`).join('')||'<span>Sem dados</span>'}</div>`};
   const multi=new Set(l.map(r=>r.municipio)).size>1;
-  el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${em.toLocaleString('pt-BR')}</b><span>com e-mail (${pc(em)})</span></div><div><b>${med?med.toFixed(1).replace('.',','):'–'}</b><span>anos de empresa, em média</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
+  el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${fx.toLocaleString('pt-BR')}</b><span>só com telefone fixo (${pc(fx)})</span></div><div><b>${med?med.toFixed(1).replace('.',','):'–'}</b><span>anos de empresa, em média</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
 function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);
-  if(!cur.length){if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, e-mail, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
+  if(!cur.length){if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
 let curL=[];
 function renderL(){const f=$('fst').value;const l=Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0));curL=l;
@@ -413,7 +415,7 @@ function open(r){drR=r;const c=dig(r.cnpj),t=tels(r),s=store[c]||{},q=encodeURIC
   <label for="nota" style="margin-top:12px">Anotações</label><textarea id="nota" rows="3" placeholder="Ex.: falei com o sócio, retornar dia 20">${esc(s.n||'')}</textarea>
   <dl>
     <dt>Telefones</dt><dd>${t.map(x=>esc(fTel(x))).join('<br>')||'Não informado'}</dd>
-    <dt>E-mail</dt><dd>${esc(mail(r))||'Não informado'}</dd>
+    ${mail(r)?`<dt>E-mail</dt><dd>${esc(mail(r))}</dd>`:''}
     <dt>Endereço</dt><dd>${esc(addr)}</dd>
     <dt>Atividade</dt><dd>${esc(fCnae(r.cnae_fiscal))} · ${esc(cap(r.cnae_fiscal_descricao))}</dd>
     <dt>Abertura</dt><dd>${esc(fData(r.data_inicio_atividade))}${idade(r)?' ('+Math.floor(idade(r))+' anos)':''}</dd>
@@ -421,7 +423,7 @@ function open(r){drR=r;const c=dig(r.cnpj),t=tels(r),s=store[c]||{},q=encodeURIC
     <dt>Capital social</dt><dd>${esc(fMoney(r.capital_social))||'Não informado'}</dd>
     <dt>Natureza</dt><dd>${esc(r.natureza_juridica||'')}</dd>
     <dt>Tipo</dt><dd>${matriz(r)?'Matriz':'Filial'}</dd>
-    <dt>Pontuação</dt><dd><div class="sc">${score(r)} de 100<i><i style="width:${score(r)}%"></i></i></div><span class="sub">Telefone, celular, e-mail, matriz, idade e capital</span></dd>
+    <dt>Pontuação</dt><dd><div class="sc">${score(r)} de 100<i><i style="width:${score(r)}%"></i></i></div><span class="sub">Telefone, celular, matriz, idade e capital</span></dd>
   </dl>
   ${qsa.length?`<h3>Sócios e administradores</h3><ul class="q">${qsa.map(p=>`<li><b>${esc(cap(p.nome_socio))}</b><span class="sub"> · ${esc(cap(p.qualificacao_socio))}${p.data_entrada_sociedade?' desde '+esc(fData(p.data_entrada_sociedade)):''}${p.faixa_etaria?' · '+esc(p.faixa_etaria):''}</span></li>`).join('')}</ul>`:''}
   ${sec.length?`<h3>Atividades secundárias</h3><ul class="q">${sec.map(x=>`<li>${esc(fCnae(x.codigo))} · ${esc(cap(x.descricao))}</li>`).join('')}</ul>`:''}
@@ -445,8 +447,8 @@ $('uf').addEventListener('change',loadMun);
 $('f').addEventListener('submit',e=>{e.preventDefault();run(false)});
 $('more').addEventListener('click',()=>run(true));
 $('stop').addEventListener('click',()=>{abort=true});
-function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('cmail').checked)a.push('com e-mail');if($('porte').value)a.push('porte filtrado');if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
-for(const id of['sit','porte','ctel','ccel','cmail','cmat','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
+function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('porte').value)a.push('porte filtrado');if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
+for(const id of['sit','porte','ctel','ccel','cmat','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
 $('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
 $('drc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&&drR){setSt(drR,b.dataset.s);for(const x of document.querySelectorAll('[data-s]'))x.setAttribute('aria-pressed',x===b);toast('Salvo na lista: '+b.textContent)}
