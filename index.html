@@ -591,7 +591,7 @@ const txtCriar=()=>{$('savall').textContent=$('qcnae').value==='*'?'Criar listas
 let curL=[],fechadas=new Set();
 /* listas: uma por atividade principal (CNAE), da maior para a menor */
 function renderL(){const g=new Map();
-  for(const x of Object.values(store).sort((a,b)=>(b.t||0)-(a.t||0))){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
+  for(const [x] of Object.values(store).map(x=>[x,score(x.r)]).sort((a,b)=>b[1]-a[1])){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
   queueMicrotask(updSec);
   const secs=[...g].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));curL=[];
   $('out2').innerHTML=secs.length?secs.map(([k,l])=>{const i0=curL.length;curL.push(...l);const n=l.length;
