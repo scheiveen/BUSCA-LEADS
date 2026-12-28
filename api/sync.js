@@ -1,4 +1,4 @@
-// Sincroniza entre aparelhos: empresas exportadas, já vistas e as listas por CNAE.
+// Sincroniza entre aparelhos: empresas exportadas, já vistas e a "Minha lista".
 // Só responde a quem entrou com uma conta aprovada (ver conta.js).
 const { banco, transacao, preparar, configurado, usuario } = require('./_comum');
 

@@ -76,7 +76,7 @@ body.fora main,body.fora .tabs,body.fora #syn{display:none}
   </div>
   <div class="tabs" role="tablist">
     <button role="tab" id="t-busca" aria-selected="true">Buscar</button>
-    <button role="tab" id="t-lista" aria-selected="false">Minhas listas <span id="nlista"></span></button>
+    <button role="tab" id="t-lista" aria-selected="false">Minha lista <span id="nlista"></span></button>
   </div>
   <form class="syn" id="syn" hidden><span id="synt" role="status"></span>
     <button id="synr" type="button" hidden>Tentar de novo</button><button id="synq" type="button" hidden>Contas</button><button id="syns" type="button" hidden>Sair</button></form>
@@ -194,12 +194,6 @@ details summary::-webkit-details-marker{display:none}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;justify-content:center;animation:up .4s both}
 .tools button{min-height:40px;padding:0 14px;font-size:14px}
 .tools select{width:auto;min-height:40px;padding:6px 10px;font-size:14px}
-#qcnae{max-width:min(320px,100%)}
-.sec-c{margin-bottom:14px}
-.sec-c summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 4px;text-align:left}
-.sec-c summary h3{flex:1 1 220px;font-size:16px;line-height:1.3;font-weight:700}
-.sec-c summary h3 small{display:block;font:500 13px/1.4 Poppins,system-ui,sans-serif;color:var(--mut)}
-.sec-c summary button{min-height:38px;padding:0 14px;font-size:14px}
 .card{background:var(--pan);border:1.5px solid var(--line);border-radius:20px;overflow:hidden}
 table{width:100%;border-collapse:collapse;font-size:14.5px}
 th{font-size:12.5px;color:var(--mut);font-weight:500;text-align:center;padding:12px 12px;border-bottom:1.5px solid var(--line);background:var(--pan2)}
@@ -249,8 +243,7 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
   <div class="ins" id="ins" hidden></div>
   <div class="tools" id="tools" hidden>
     <select id="ord" aria-label="Ordenar"><option value="score">Decisores primeiro</option><option value="nova">Mais novas</option><option value="velha">Mais antigas</option><option value="cap">Maior capital</option><option value="nome">Nome A–Z</option></select>
-    <select id="qcnae" aria-label="Atividade da lista"></select>
-    <button class="sec" id="savall" type="button">Criar listas</button>
+    <button class="sec" id="savall" type="button">Salvar todos na lista</button>
     <button class="sec" id="csv" type="button">Baixar CSV</button>
     <button class="sec" id="copy" type="button">Copiar tabela</button>
   </div>
@@ -260,7 +253,7 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
 </section>
 
 <section id="v-lista" hidden style="padding-block:26px">
-  <div class="tools"><button class="sec" id="tsec" type="button" hidden>Fechar listas</button><button class="sec" id="csv2" type="button">Baixar CSV de todas</button><button class="sec" id="clr" type="button">Apagar todas</button></div>
+  <div class="tools"><button class="sec" id="csv2" type="button">Baixar CSV da lista</button><button class="sec" id="clr" type="button">Limpar lista</button></div>
   <div id="out2"></div>
 </section>
 </main>
@@ -582,23 +575,14 @@ function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hi
   const bars=(t,arr)=>{const mx=arr[0]?arr[0][1]:1;return`<div class="wide"><h4>${t}</h4>${arr.map(([k,v])=>`<div class="hb"><div><i style="width:${v/mx*100}%"></i><em>${esc(cap(k))}</em></div><s>${v}</s></div>`).join('')||'<span>Sem dados</span>'}</div>`};
   const multi=new Set(l.map(r=>r.municipio)).size>1;
   el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${dn.toLocaleString('pt-BR')}</b><span>com provável número do decisor (${pc(dn)})</span></div><div><b>${ct.toLocaleString('pt-BR')}</b><span>só com número de contador ou geral (${pc(ct)})</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
-function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);opcCnae();
+function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);
   if(!cur.length){if(raw.length&&!busy&&(nHid()||nVis()))$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nova nesta busca</h3>As que passam nos filtros já foram listadas ou exportadas antes. Clique em Buscar mais, mude a busca, ou desmarque as opções de ocultar em Mais filtros.</div>';else if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
-const kCnae=r=>dig(r.cnae_fiscal),nCnae=r=>cap(r.cnae_fiscal_descricao)||'Atividade não informada';
-function opcCnae(){const g=new Map(),v=$('qcnae').value;for(const r of cur){const k=kCnae(r),o=g.get(k);o?o.n++:g.set(k,{n:1,d:nCnae(r)})}
-  const l=[...g].sort((a,b)=>b[1].n-a[1].n);$('qcnae').innerHTML=(l.length>1?`<option value="*">Todos os CNAEs (${l.length} listas)</option>`:'')+l.map(([k,o])=>`<option value="${k}">${fCnae(k)} · ${esc(o.d)} (${o.n.toLocaleString('pt-BR')})</option>`).join('');
-  if(v&&(g.has(v)||v==='*'&&l.length>1))$('qcnae').value=v;txtCriar()}
-const txtCriar=()=>{$('savall').textContent=$('qcnae').value==='*'?'Criar listas':'Criar lista'};
-let curL=[],fechadas=new Set();
-/* listas: uma por atividade principal (CNAE), da maior para a menor */
-function renderL(){const g=new Map();
-  for(const [x] of Object.values(store).map(x=>[x,ordem(x.r)]).sort((a,b)=>b[1]-a[1])){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
-  queueMicrotask(updSec);
-  const secs=[...g].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));curL=[];
-  $('out2').innerHTML=secs.length?secs.map(([k,l])=>{const i0=curL.length;curL.push(...l);const n=l.length;
-    return`<details class="sec-c" data-k="${k}"${fechadas.has(k)?'':' open'}><summary><h3>${esc(cap(l[0].r.cnae_fiscal_descricao)||'Atividade não informada')}<small>${k?fCnae(k)+' · ':''}${n.toLocaleString('pt-BR')} ${n===1?'empresa':'empresas'}</small></h3><button class="sec" type="button" data-csv="${k}">Baixar CSV</button><button class="sec" type="button" data-del="${k}">Excluir lista</button></summary><div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i0+i,'l')).join('')}</tbody></table></div></details>`}).join(''):'<div class="empty"><div class="dot"></div><h3>Você ainda não tem listas</h3>Faça uma busca, escolha o CNAE acima dos resultados e clique em Criar lista. Cada CNAE vira uma lista aqui.</div>'}
-const updSec=()=>{const d=[...document.querySelectorAll('.sec-c')];$('tsec').hidden=d.length<2;$('tsec').textContent=d.some(x=>x.open)?'Fechar listas':'Abrir listas'};
+let curL=[];
+/* uma lista só, com os prováveis decisores primeiro */
+const daLista=()=>Object.values(store).map(x=>[ordem(x.r),x.r]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+function renderL(){curL=daLista();
+  $('out2').innerHTML=curL.length?`<div class="card scroll"><table class="stack">${thead}<tbody>${curL.slice(0,1500).map((r,i)=>rowHtml(r,i,'l')).join('')}</tbody></table></div>`+(curL.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':''):'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Faça uma busca e clique em Salvar todos na lista, ou abra uma empresa e clique em Salvar na lista.</div>'}
 function updN(){const n=Object.keys(store).length;$('nlista').textContent=n?'('+n+')':''}
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
@@ -617,7 +601,7 @@ function open(r){drR=r;const c=dig(r.cnpj),to=telsO(r),dc=decisor(r),s=store[c]|
   <a href="https://www.google.com/search?q=${q((nome(r)||'')+' '+(r.municipio||''))}" target="_blank" rel="noopener">Empresa no Google</a>
   <a href="https://www.google.com/maps/search/?api=1&query=${q(addr)}" target="_blank" rel="noopener">Ver no mapa</a>
   <button class="sec" id="cpy" type="button" style="min-height:40px;font-size:14px">Copiar dados</button></div>
-  <h3>Lista de ${esc(nCnae(r))}</h3><div class="links"><button class="sec" id="blista" type="button">${txtB(c)}</button></div>
+  <h3>Minha lista</h3><div class="links"><button class="sec" id="blista" type="button">${txtB(c)}</button></div>
   <label for="nota" style="margin-top:12px">Anotações</label><textarea id="nota" rows="3" placeholder="Ex.: falei com o sócio, retornar dia 20">${esc(s.n||'')}</textarea>
   <dl>
     <dt>Telefones</dt><dd>${to.map(x=>`${esc(fTel(x.t))} <span class="tg t${x.n}">${NIVEL[x.n]}</span>`).join('<br>')||'Não informado'}</dd>
@@ -664,15 +648,10 @@ $('stop').addEventListener('click',()=>{abort=true});
 function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('cdec').checked)a.push('com provável número do decisor');else if($('ccon').checked)a.push('sem número só de contador');if(portes().length)a.push('porte '+[...document.querySelectorAll('#porte input:checked')].map(x=>x.parentNode.textContent.toLowerCase()).join(' ou '));if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
 for(const id of['sit','porte','ctel','ccel','cmat','cdec','ccon','cexp','cvis','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
-$('out2').addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k!==undefined){e.target.open?fechadas.delete(k):fechadas.add(k);updSec()}},true);
-$('tsec').addEventListener('click',()=>{const d=[...document.querySelectorAll('.sec-c')],a=!d.some(x=>x.open);for(const x of d)x.open=a});
 $('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;
-  const b=e.target.closest('[data-csv]');if(b){e.preventDefault();const k=b.dataset.csv,l=curL.map(x=>x.r).filter(r=>dig(r.cnae_fiscal)===k);dl(l,'lista-'+(k||'sem-cnae')+'-'+stamp()+'.csv');markExp(l);return}
-  const x=e.target.closest('[data-del]');if(x){e.preventDefault();if(!x.dataset.ok){x.dataset.ok=1;x.textContent=conta?'Excluir em todos os aparelhos?':'Clique de novo para excluir';setTimeout(()=>{delete x.dataset.ok;x.textContent='Excluir lista'},4000);return}
-    tira(Object.keys(store).filter(c=>kCnae(store[c].r)===x.dataset.del));renderL();if(raw.length)render();toast('Lista excluída');return}
-  const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
+  const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i])});
 $('drc').addEventListener('click',e=>{if(e.target.id==='blista'&&drR){const c=dig(drR.cnpj),b=e.target;
-    if(!store[c]){guarda(drR,$('nota').value||undefined);toast('Salva na lista de '+nCnae(drR))}
+    if(!store[c]){guarda(drR,$('nota').value||undefined);toast('Salva na lista')}
     else if(store[c].n&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Apaga a anotação. Tirar mesmo assim?';return}
     else{tira([c]);$('nota').value='';toast('Tirada da lista')}
     delete b.dataset.ok;b.textContent=txtB(c)}
@@ -682,14 +661,13 @@ $('drx').addEventListener('click',close);$('drbg').addEventListener('click',clos
 addEventListener('keydown',e=>{if(e.key==='Escape'&&drR)close()});
 $('csv').addEventListener('click',()=>{dl(cur,'leads-'+stamp()+'.csv');markExp(cur)});
 $('copy').addEventListener('click',()=>navigator.clipboard.writeText(table(cur,'\t')).then(()=>{markExp(cur);toast('Tabela copiada: cole no Excel ou Sheets')},()=>toast('Não deu para copiar')));
-$('qcnae').addEventListener('change',txtCriar);
-$('savall').addEventListener('click',()=>{const v=$('qcnae').value,l=cur.filter(r=>v==='*'||kCnae(r)===v),ad=[];for(const r of l){const c=dig(r.cnpj);if(!store[c]){store[c]={r:slim(r),t:Date.now()};ad.push(c)}}
-  save();fila('novo',ad);render();const q=new Set(l.map(kCnae)).size,n=ad.length;toast(n?(q>1?q+' listas salvas':'Lista de '+nCnae(l[0])+' salva')+': '+n.toLocaleString('pt-BR')+(n===1?' empresa nova':' empresas novas'):'Essas empresas já estão nas suas listas')});
-$('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r).sort((a,b)=>ordem(b)-ordem(a));dl(l,'listas-'+stamp()+'.csv');markExp(l)});
+$('savall').addEventListener('click',()=>{const ad=[];for(const r of cur){const c=dig(r.cnpj);if(!store[c]){store[c]={r:slim(r),t:Date.now()};ad.push(c)}}
+  save();fila('novo',ad);render();const n=ad.length;toast(n?n.toLocaleString('pt-BR')+(n===1?' empresa salva':' empresas salvas')+' na lista':'Essas empresas já estão na lista')});
+$('csv2').addEventListener('click',()=>{const l=daLista();if(!l.length){toast('A lista está vazia');return}dl(l,'minha-lista-'+stamp()+'.csv');markExp(l)});
 $('impexp').addEventListener('click',()=>$('fexp').click());
 $('fexp').addEventListener('change',async e=>{let n=0;const ad=[];for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);ad.push(c);n++}}}e.target.value='';saveExp();fila('exp',ad);hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
 $('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=conta?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
-$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Apagar todas';delete this.dataset.ok;toast('Listas apagadas')}else{this.dataset.ok=1;this.textContent=conta?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Apagar todas'},4000)}});
+$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent=conta?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
 $('syn').addEventListener('submit',e=>e.preventDefault());
 $('synf').addEventListener('submit',e=>{e.preventDefault();if(!conta)entra(modo)});
 $('sync').addEventListener('click',()=>{setModo(modo==='criar'?'entrar':'criar');synUI('pede')});
