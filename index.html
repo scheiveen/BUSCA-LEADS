@@ -248,7 +248,7 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
   </div>
   <div class="ins" id="ins" hidden></div>
   <div class="tools" id="tools" hidden>
-    <select id="ord" aria-label="Ordenar"><option value="score">Melhor pontuação</option><option value="nova">Mais novas</option><option value="velha">Mais antigas</option><option value="cap">Maior capital</option><option value="nome">Nome A–Z</option></select>
+    <select id="ord" aria-label="Ordenar"><option value="score">Decisores primeiro</option><option value="nova">Mais novas</option><option value="velha">Mais antigas</option><option value="cap">Maior capital</option><option value="nome">Nome A–Z</option></select>
     <select id="qcnae" aria-label="Atividade da lista"></select>
     <button class="sec" id="savall" type="button">Criar listas</button>
     <button class="sec" id="csv" type="button">Baixar CSV</button>
@@ -472,7 +472,9 @@ function filtra(r){
   const q=$('q').value.trim().toLowerCase();if(q&&!((r.razao_social||'')+' '+(r.nome_fantasia||'')).toLowerCase().includes(q))return false;
   return true}
 const shown=()=>sortL(raw.filter(pass));
-function sortL(l){const o=$('ord').value;const k={score:r=>-score(r),nova:r=>-(Date.parse(r.data_inicio_atividade)||0),velha:r=>Date.parse(r.data_inicio_atividade)||9e15,cap:r=>-(+r.capital_social||0),nome:r=>nome(r)||''}[o];return l.slice().sort((a,b)=>{const x=k(a),y=k(b);return typeof x==='string'?x.localeCompare(y,'pt'):x-y})}
+/* tipo de número antes de tudo (decisor, celular, fixo, contador); a pontuação desempata dentro do grupo */
+const ordem=r=>melhor(r)*1000+score(r);
+function sortL(l){const o=$('ord').value;const k={score:r=>-ordem(r),nova:r=>-(Date.parse(r.data_inicio_atividade)||0),velha:r=>Date.parse(r.data_inicio_atividade)||9e15,cap:r=>-(+r.capital_social||0),nome:r=>nome(r)||''}[o];return l.map(r=>[k(r),r]).sort(([x],[y])=>typeof x==='string'?x.localeCompare(y,'pt'):x-y).map(x=>x[1])}
 
 /* ---------- rede ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -591,7 +593,7 @@ const txtCriar=()=>{$('savall').textContent=$('qcnae').value==='*'?'Criar listas
 let curL=[],fechadas=new Set();
 /* listas: uma por atividade principal (CNAE), da maior para a menor */
 function renderL(){const g=new Map();
-  for(const [x] of Object.values(store).map(x=>[x,score(x.r)]).sort((a,b)=>b[1]-a[1])){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
+  for(const [x] of Object.values(store).map(x=>[x,ordem(x.r)]).sort((a,b)=>b[1]-a[1])){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
   queueMicrotask(updSec);
   const secs=[...g].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));curL=[];
   $('out2').innerHTML=secs.length?secs.map(([k,l])=>{const i0=curL.length;curL.push(...l);const n=l.length;
@@ -683,7 +685,7 @@ $('copy').addEventListener('click',()=>navigator.clipboard.writeText(table(cur,'
 $('qcnae').addEventListener('change',txtCriar);
 $('savall').addEventListener('click',()=>{const v=$('qcnae').value,l=cur.filter(r=>v==='*'||kCnae(r)===v),ad=[];for(const r of l){const c=dig(r.cnpj);if(!store[c]){store[c]={r:slim(r),t:Date.now()};ad.push(c)}}
   save();fila('novo',ad);render();const q=new Set(l.map(kCnae)).size,n=ad.length;toast(n?(q>1?q+' listas salvas':'Lista de '+nCnae(l[0])+' salva')+': '+n.toLocaleString('pt-BR')+(n===1?' empresa nova':' empresas novas'):'Essas empresas já estão nas suas listas')});
-$('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r);dl(l,'listas-'+stamp()+'.csv');markExp(l)});
+$('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r).sort((a,b)=>ordem(b)-ordem(a));dl(l,'listas-'+stamp()+'.csv');markExp(l)});
 $('impexp').addEventListener('click',()=>$('fexp').click());
 $('fexp').addEventListener('change',async e=>{let n=0;const ad=[];for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);ad.push(c);n++}}}e.target.value='';saveExp();fila('exp',ad);hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
 $('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=conta?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
