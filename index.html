@@ -425,10 +425,11 @@ async function run(more){
   if(!mc&&!cc){toast('Escolha uma cidade ou uma atividade.');return}
   const qs=mc?new URLSearchParams({municipio:mc}):new URLSearchParams({uf});if(cc)qs.set($('csec').checked?'cnae':'cnae_fiscal',cc);qs.set('limit','1000');
   const key=qs.toString();
-  if(!more||key!==lastQ){
-    if(senha){setBusy(true);$('st').textContent='Conferindo o que já foi exportado…';await Promise.race([sync(),sleep(8000)])}
-    hid=new Set(exp);visA=new Set(vis);raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
-  else if(!cursor)return;
+  const nova=!more||key!==lastQ;if(!nova&&!cursor)return;
+  if(senha){setBusy(true);$('st').textContent='Conferindo o que já foi exportado…';await Promise.race([sync(),sleep(8000)])}
+  hid=new Set(exp); /* também no Buscar mais: o que já saiu num CSV não entra no próximo */
+  if(nova){
+    visA=new Set(vis);raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
   setBusy(true);abort=false;$('more').hidden=true;
   if(!shown().length)skeleton();
   const meta=+$('meta').value,start=shown().length;let pages=0,anal=raw.length;
