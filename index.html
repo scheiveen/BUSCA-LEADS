@@ -184,6 +184,11 @@ details summary::-webkit-details-marker{display:none}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;justify-content:center;animation:up .4s both}
 .tools button{min-height:40px;padding:0 14px;font-size:14px}
 .tools select{width:auto;min-height:40px;padding:6px 10px;font-size:14px}
+.sec-c{margin-bottom:14px}
+.sec-c summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 4px;text-align:left}
+.sec-c summary h3{flex:1 1 220px;font-size:16px;line-height:1.3;font-weight:700}
+.sec-c summary h3 small{display:block;font:500 13px/1.4 Poppins,system-ui,sans-serif;color:var(--mut)}
+.sec-c summary button{min-height:38px;padding:0 14px;font-size:14px}
 .card{background:var(--pan);border:1.5px solid var(--line);border-radius:20px;overflow:hidden}
 table{width:100%;border-collapse:collapse;font-size:14.5px}
 th{font-size:12.5px;color:var(--mut);font-weight:500;text-align:center;padding:12px 12px;border-bottom:1.5px solid var(--line);background:var(--pan2)}
@@ -243,7 +248,7 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
 </section>
 
 <section id="v-lista" hidden style="padding-block:26px">
-  <div class="tools"><select id="fst" aria-label="Filtrar status"><option value="">Todos os status</option></select><button class="sec" id="csv2" type="button">Baixar CSV da lista</button><button class="sec" id="clr" type="button">Limpar lista</button></div>
+  <div class="tools"><select id="fst" aria-label="Filtrar status"><option value="">Todos os status</option></select><button class="sec" id="tsec" type="button" hidden>Fechar seções</button><button class="sec" id="csv2" type="button">Baixar CSV da lista</button><button class="sec" id="clr" type="button">Limpar lista</button></div>
   <div id="out2"></div>
 </section>
 </main>
@@ -540,9 +545,15 @@ function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hi
 function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);
   if(!cur.length){if(raw.length&&!busy&&(nHid()||nVis()))$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nova nesta busca</h3>As que passam nos filtros já foram listadas ou exportadas antes. Clique em Buscar mais, mude a busca, ou desmarque as opções de ocultar em Mais filtros.</div>';else if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
-let curL=[];
-function renderL(){const f=$('fst').value;const l=Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0));curL=l;
-  $('out2').innerHTML=l.length?`<div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i,'l')).join('')}</tbody></table></div>`:'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador e, se você entrar com sua conta, em todos os aparelhos.</div>'}
+let curL=[],fechadas=new Set();
+/* seções da lista: uma por atividade principal (CNAE), da maior para a menor */
+function renderL(){const f=$('fst').value,g=new Map();
+  for(const x of Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0))){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
+  queueMicrotask(updSec);
+  const secs=[...g].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));curL=[];
+  $('out2').innerHTML=secs.length?secs.map(([k,l])=>{const i0=curL.length;curL.push(...l);const n=l.length;
+    return`<details class="sec-c" data-k="${k}"${fechadas.has(k)?'':' open'}><summary><h3>${esc(cap(l[0].r.cnae_fiscal_descricao)||'Atividade não informada')}<small>${k?fCnae(k)+' · ':''}${n.toLocaleString('pt-BR')} ${n===1?'empresa':'empresas'}</small></h3><button class="sec" type="button" data-csv="${k}">Baixar CSV</button></summary><div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i0+i,'l')).join('')}</tbody></table></div></details>`}).join(''):Object.keys(store).length?'<div class="empty"><div class="dot"></div><h3>Nenhuma empresa com esse status</h3>Escolha outro status acima.</div>':'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador e, se você entrar com sua conta, em todos os aparelhos.</div>'}
+const updSec=()=>{const d=[...document.querySelectorAll('.sec-c')];$('tsec').hidden=d.length<2;$('tsec').textContent=d.some(x=>x.open)?'Fechar seções':'Abrir seções'};
 function updN(){const n=Object.keys(store).length;$('nlista').textContent=n?'('+n+')':''}
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
@@ -604,7 +615,11 @@ $('stop').addEventListener('click',()=>{abort=true});
 function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if(portes().length)a.push('porte '+[...document.querySelectorAll('#porte input:checked')].map(x=>x.parentNode.textContent.toLowerCase()).join(' ou '));if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
 for(const id of['sit','porte','ctel','ccel','cmat','cexp','cvis','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
-$('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
+$('out2').addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k!==undefined){e.target.open?fechadas.delete(k):fechadas.add(k);updSec()}},true);
+$('tsec').addEventListener('click',()=>{const d=[...document.querySelectorAll('.sec-c')],a=!d.some(x=>x.open);for(const x of d)x.open=a});
+$('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;
+  const b=e.target.closest('[data-csv]');if(b){e.preventDefault();const k=b.dataset.csv,l=curL.map(x=>x.r).filter(r=>dig(r.cnae_fiscal)===k);dl(l,'minha-lista-'+(k||'sem-cnae')+'-'+stamp()+'.csv');markExp(l);return}
+  const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
 $('drc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&&drR){setSt(drR,b.dataset.s);for(const x of document.querySelectorAll('[data-s]'))x.setAttribute('aria-pressed',x===b);toast('Salvo na lista: '+b.textContent)}
   if(e.target.id==='cpy'&&drR){navigator.clipboard.writeText(COLS.map(c=>c[0]+': '+(c[1](drR)??'')).join('\n')).then(()=>toast('Dados copiados'),()=>toast('Não deu para copiar'))}});
 $('drc').addEventListener('input',e=>{if(e.target.id==='nota'&&drR)setSt(drR,undefined,e.target.value)});
