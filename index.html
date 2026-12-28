@@ -75,6 +75,10 @@ aside form{display:grid;gap:14px;position:sticky;top:16px;max-height:calc(100vh 
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 fieldset{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;display:grid;gap:10px}
 legend{font-family:Montserrat;font-weight:700;font-size:14px;padding:0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips:not(:empty){margin-top:8px}
+.chips button{min-height:34px;padding:4px 10px;border-radius:10px;background:var(--pan2);color:var(--ink);font-size:13.5px;line-height:1.3;text-align:left;max-width:100%}
+.chips button::after{content:"×";margin-left:7px;color:var(--or);font-weight:700}
 .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:0;min-height:32px;cursor:pointer}
 .chk input{appearance:none;width:22px;height:22px;min-height:0;padding:0;border-radius:7px;display:grid;place-items:center;cursor:pointer}
 .chk input:checked{background:var(--or);border-color:var(--or)}
@@ -98,13 +102,15 @@ details summary::-webkit-details-marker{display:none}
 <section id="v-busca" class="grid">
 <aside><form id="f" autocomplete="off">
   <div class="row2">
-    <div><label for="uf">Estado</label><select id="uf"></select></div>
+    <div><label for="uf">Estados</label><select id="uf"></select></div>
     <div><label for="mun">Cidade</label><input id="mun" list="dl-mun" placeholder="Todas"><datalist id="dl-mun"></datalist></div>
   </div>
+  <div class="chips" id="ufs" style="margin-top:-6px"></div>
   <div>
-    <label for="cnae">Atividade (CNAE)</label>
-    <input id="cnae" list="dl-cnae" placeholder="Ex.: restaurante, 5611-2/01">
+    <label for="cnae">Setores e atividades (CNAE)</label>
+    <input id="cnae" list="dl-cnae" placeholder="Ex.: Saúde, restaurante, 5611-2/01">
     <datalist id="dl-cnae"></datalist>
+    <div class="chips" id="cnaes"></div>
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="csec">Principal ou secundária</label>
   </div>
   <div class="acts"><button class="pri" id="go" type="submit">Buscar leads</button><button class="sec" id="stop" type="button" hidden>Parar</button></div>
@@ -113,8 +119,13 @@ details summary::-webkit-details-marker{display:none}
   <fieldset style="margin-top:10px"><legend>Filtrar resultados</legend>
     <div><label for="sit">Situação cadastral</label>
       <select id="sit"><option value="ATIVA">Ativa</option><option value="">Todas</option><option value="INAPTA">Inapta</option><option value="SUSPENSA">Suspensa</option><option value="BAIXADA">Baixada</option><option value="NULA">Nula</option></select></div>
-    <div><label for="porte">Porte</label>
-      <select id="porte"><option value="">Todos</option><option value="MEI">Só MEI</option><option value="NOMEI">Sem MEI</option><option value="MICRO EMPRESA">Microempresa</option><option value="EMPRESA DE PEQUENO PORTE">Pequeno porte</option><option value="DEMAIS">Médio e grande (demais)</option></select></div>
+    <div id="porte" role="group" aria-label="Porte"><label>Porte (nenhum marcado = todos)</label>
+      <label class="chk"><input type="checkbox" value="MEI">MEI</label>
+      <label class="chk"><input type="checkbox" value="MICRO EMPRESA">Microempresa</label>
+      <label class="chk"><input type="checkbox" value="EMPRESA DE PEQUENO PORTE">Pequeno porte</label>
+      <label class="chk"><input type="checkbox" value="MÉDIO (ESTIMADO)">Médio (estimado)</label>
+      <label class="chk"><input type="checkbox" value="GRANDE (ESTIMADO)">Grande (estimado)</label>
+      <p class="hint" style="margin:4px 0 0">A Receita junta médio e grande em “Demais”. Aqui, capital social a partir de R$ 10 milhões ou S.A. aberta conta como grande.</p></div>
     <div class="row2">
       <div><label for="desde">Aberta desde</label><input id="desde" type="date"></div>
       <div><label for="cap">Capital mín. (R$)</label><input id="cap" type="number" min="0" step="1000" placeholder="0"></div>
@@ -260,7 +271,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const UFS='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 const CNAES=[['5611201','Restaurantes e similares'],['5611203','Lanchonetes, casas de chá, de sucos e similares'],['5620104','Fornecimento de alimentos preparados para consumo domiciliar'],['4711302','Supermercados'],['4712100','Minimercados, mercearias e armazéns'],['4721102','Padaria e confeitaria com predominância de revenda'],['4781400','Comércio varejista de artigos do vestuário e acessórios'],['4771701','Farmácias (comércio varejista de medicamentos)'],['4744099','Comércio varejista de materiais de construção em geral'],['4530703','Comércio a varejo de peças e acessórios para veículos'],['4520001','Manutenção e reparação mecânica de veículos'],['9602501','Cabeleireiros, manicure e pedicure'],['9602502','Atividades de estética e outros serviços de beleza'],['9313100','Atividades de condicionamento físico (academias)'],['8630504','Atividade odontológica'],['8630503','Atividade médica ambulatorial restrita a consultas'],['8650004','Fisioterapia'],['7500100','Atividades veterinárias'],['6201501','Desenvolvimento de programas de computador sob encomenda'],['6202300','Desenvolvimento e licenciamento de programas customizáveis'],['6203100','Desenvolvimento e licenciamento de programas não customizáveis'],['6204000','Consultoria em tecnologia da informação'],['6311900','Tratamento de dados, provedores de aplicação e hospedagem'],['7319002','Promoção de vendas'],['7311400','Agências de publicidade'],['7020400','Consultoria em gestão empresarial'],['6920601','Atividades de contabilidade'],['6911701','Serviços advocatícios'],['6821801','Corretagem na compra e venda de imóveis'],['4120400','Construção de edifícios'],['4321500','Instalação e manutenção elétrica'],['8211300','Serviços combinados de escritório e apoio administrativo'],['8599604','Treinamento em desenvolvimento profissional e gerencial'],['8513900','Ensino fundamental'],['5510801','Hotéis'],['7911200','Agências de viagens'],['4930202','Transporte rodoviário de carga intermunicipal'],['1091102','Fabricação de produtos de padaria e confeitaria'],['8121400','Limpeza em prédios e em domicílios'],['8011101','Atividades de vigilância e segurança privada']];
 const STS=[['novo','Novo'],['contato','Em contato'],['qualif','Qualificado'],['cliente','Cliente'],['desc','Descartado']];
-let raw=[],seen=new Set(),cursor=null,busy=false,abort=false,lastQ='',muns=[],cnaes=CNAES.slice(),anim=new Set();
+let raw=[],seen=new Set(),lotes=[],busy=false,abort=false,lastQ='',muns=[],cnaes=CNAES.slice(),anim=new Set();
 let store={};try{store=JSON.parse(localStorage.getItem('leads-rf')||'{}')}catch(e){}
 /* empresas já exportadas: não voltam a aparecer nas próximas buscas */
 let exp=new Set();try{exp=new Set(JSON.parse(localStorage.getItem('leads-exp')||'[]'))}catch(e){}
@@ -350,7 +361,9 @@ const isCel=t=>t.length===11&&t[2]==='9';
 const ini=n=>{const w=String(n||'').replace(/\b(LTDA|ME|EPP|EIRELI|S\/A|SA|DE|DA|DO|DAS|DOS|E)\b/gi,' ').trim().split(/\s+/).filter(Boolean);return((w[0]||'?')[0]+((w[1]||'')[0]||'')).toUpperCase()};
 const mail=r=>{const e=String(r.email||'').trim().toLowerCase();return e.includes('@')?e:''};
 const sit=r=>String(r.descricao_situacao_cadastral||'').toUpperCase();
-const porte=r=>r.opcao_pelo_mei?'MEI':String(r.porte||'').toUpperCase();
+/* a Receita não separa médio de grande ("DEMAIS"): estimativa por capital social */
+const porte=r=>{if(r.opcao_pelo_mei)return'MEI';const p=String(r.porte||'').toUpperCase();if(p!=='DEMAIS')return p;return(+r.capital_social||0)>=1e7||/an[oô]nima aberta/i.test(r.natureza_juridica||'')?'GRANDE (ESTIMADO)':'MÉDIO (ESTIMADO)'};
+const portes=()=>[...document.querySelectorAll('#porte input:checked')].map(x=>x.value);
 const matriz=r=>r.identificador_matriz_filial==1||/MATRIZ/i.test(r.descricao_identificador_matriz_filial||'');
 const nome=r=>r.nome_fantasia&&r.nome_fantasia.trim()?r.nome_fantasia:r.razao_social;
 const idade=r=>{const d=Date.parse(r.data_inicio_atividade);return isNaN(d)?0:(Date.now()-d)/31557600000};
@@ -362,9 +375,7 @@ function pass(r){
   if($('cvis').checked&&visA.has(dig(r.cnpj)))return false;
   if($('cexp').checked&&hid.has(dig(r.cnpj)))return false;
   const s=$('sit').value;if(s&&sit(r)!==s)return false;
-  const p=$('porte').value,pr=porte(r);
-  if(p==='MEI'&&pr!=='MEI')return false;if(p==='NOMEI'&&pr==='MEI')return false;
-  if(p&&p!=='MEI'&&p!=='NOMEI'&&pr!==p)return false;
+  const p=portes();if(p.length&&!p.includes(porte(r)))return false;
   const t=tels(r);if($('ctel').checked&&!t.length)return false;if($('ccel').checked&&!t.some(isCel))return false;
   if($('cmat').checked&&!matriz(r))return false;
   const d=$('desde').value;if(d&&!(String(r.data_inicio_atividade||'')>=d))return false;
@@ -405,47 +416,60 @@ async function check(){try{const r=await fetch(MR+'33683111000280');if(!r.ok&&![
 function netFail(){$('net').style.display='block';$('netmsg').innerHTML=(self!==top||!/^(https?|file):$/.test(location.protocol))?'Esta janela de pré-visualização bloqueia a conexão com a Receita. Baixe o arquivo, abra com dois cliques no Chrome ou Edge e a busca funciona.':local?'Não consegui falar com a API da Minha Receita. Confira sua internet; se continuar, o serviço pode estar fora do ar.':'Seu navegador bloqueou a conexão direta com a API. Feche esta página, rode o arquivo <code>iniciar.py</code> (duas vezes no ícone, ou <code>python3 iniciar.py</code> no terminal) e o app abre sem esse bloqueio.'}
 
 /* ---------- listas de apoio (IBGE) ---------- */
-function fillCnae(){$('dl-cnae').innerHTML=cnaes.map(([c,d])=>`<option value="${fCnae(c)} · ${esc(cap(d))}">`).join('')}
+const SETORES=[['Saúde',/^86/],['Alimentação e restaurantes',/^56/],['Educação',/^85/],['Construção',/^4[123]/],['Tecnologia da informação',/^6[23]/],['Jurídico e contabilidade',/^69/],['Imobiliário',/^68/],['Publicidade e marketing',/^73/],['Beleza e estética',/^9602/],['Academias e esporte',/^931/],['Veterinária',/^75/],['Hotéis e hospedagem',/^55/]].map(([n,re])=>({k:'S:'+n,n:'Setor: '+n,c:CNAE_ALL.map(x=>x[0]).filter(c=>re.test(c))}));
+let ufs=['SP'],sel=[];
+const itemCnae=k=>{if(k.startsWith('S:'))return SETORES.find(x=>x.k===k);const f=cnaes.find(x=>x[0]===k);return{k,n:fCnae(k)+(f?' · '+cap(f[1]):''),c:[k]}};
+const savePref=()=>lsS('leads-pref',JSON.stringify({ufs,sel:sel.map(x=>x.k),porte:portes()}));
+function chips(){$('ufs').innerHTML=ufs.length>1?ufs.map(u=>`<button type="button" data-u="${u}" aria-label="Remover ${u}">${u}</button>`).join(''):'';
+  $('uf').innerHTML=(ufs.length>1?'<option value="">'+ufs.length+' estados</option>':'<option value="">'+ufs[0]+'</option>')+'<optgroup label="Adicionar estado">'+UFS.filter(u=>!ufs.includes(u)).map(u=>`<option>${u}</option>`).join('')+'</optgroup>';$('uf').value='';
+  $('cnaes').innerHTML=sel.map(x=>`<button type="button" data-k="${esc(x.k)}" aria-label="Remover ${esc(x.n)}">${esc(x.n)}${x.c.length>1?' ('+x.c.length+' atividades)':''}</button>`).join('')}
+function addCnae(k){const it=itemCnae(k);if(it&&!sel.some(x=>x.k===it.k))sel.push(it);$('cnae').value='';chips();savePref()}
+function fillCnae(){$('dl-cnae').innerHTML=SETORES.map(x=>`<option value="${esc(x.n)}">`).join('')+cnaes.map(([c,d])=>`<option value="${fCnae(c)} · ${esc(cap(d))}">`).join('')}
 function loadCnae(){const top=new Set(CNAES.map(x=>x[0]));cnaes=CNAES.concat(CNAE_ALL.filter(x=>!top.has(x[0])));fillCnae()}
-function loadMun(){const uf=$('uf').value;$('mun').value='';muns=(MUN[uf]||[]).map(m=>[String(m[0]),m[1]]);$('dl-mun').innerHTML=muns.map(m=>`<option value="${esc(m[1])}">`).join('')}
+function loadMun(){const uf=ufs[0],um=ufs.length===1;$('mun').value='';$('mun').disabled=!um;muns=(um&&MUN[uf]||[]).map(m=>[String(m[0]),m[1]]);$('dl-mun').innerHTML=muns.map(m=>`<option value="${esc(m[1])}">`).join('')}
 const norm=s=>String(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function munCode(){const v=$('mun').value.trim();if(!v)return'';if(/^\d{7}$/.test(v))return v;const n=norm(v);
   const m=muns.find(x=>norm(x[1])===n)||muns.find(x=>norm(x[1]).startsWith(n))||muns.find(x=>norm(x[1]).includes(n));
   if(m)$('mun').value=m[1];return m?m[0]:null}
-function cnaeCode(){const v=$('cnae').value.trim();if(!v)return'';const m=v.match(/^\s*(\d{4})\D?(\d)\D?(\d{2})/);if(m)return m.slice(1).join('');const n=norm(v);
-  const f=cnaes.find(x=>norm(x[1])===n)||cnaes.find(x=>norm(x[1]).startsWith(n))||cnaes.find(x=>norm(x[1]).includes(n));if(f)$('cnae').value=fCnae(f[0])+' · '+cap(f[1]);return f?f[0]:null}
+function cnaeCode(){const v=$('cnae').value.trim();if(!v)return'';const m=v.match(/^\s*(\d{4})\D?(\d)\D?(\d{2})/);if(m)return m.slice(1).join('');const n=norm(v).replace(/^setor /,'');
+  const st=SETORES.find(x=>norm(x.k.slice(2))===n);if(st)return st.k;
+  const f=cnaes.find(x=>norm(x[1])===n)||cnaes.find(x=>norm(x[1]).startsWith(n))||cnaes.find(x=>norm(x[1]).includes(n));return f?f[0]:null}
 
 /* ---------- busca ---------- */
 function setBusy(b){busy=b;$('go').disabled=b;$('go').classList.toggle('busy',b);$('go').textContent=b?'Buscando…':'Buscar leads';$('stop').hidden=!b;$('big').classList.toggle('scan',b)}
 async function run(more){
   if(busy)return;
-  const uf=$('uf').value,mc=munCode(),cc=cnaeCode();
+  const uf=ufs.join(','),mc=munCode(),cc=cnaeCode();
   if(mc===null){toast('Não achei essa cidade em '+uf+'. Confira o estado ou escolha uma da lista.');return}
   if(cc===null){toast('Atividade não encontrada. Escolha uma da lista ou digite o código CNAE.');return}
-  if(!mc&&!cc){toast('Escolha uma cidade ou uma atividade.');return}
-  const qs=mc?new URLSearchParams({municipio:mc}):new URLSearchParams({uf});if(cc)qs.set($('csec').checked?'cnae':'cnae_fiscal',cc);qs.set('limit','1000');
-  const key=qs.toString();
-  const nova=!more||key!==lastQ;if(!nova&&!cursor)return;
+  if(cc)addCnae(cc);
+  if(!mc&&!sel.length){toast('Escolha uma cidade ou uma atividade.');return}
+  /* a API aceita até 32 atividades por consulta: acima disso, divide em lotes */
+  const cods=[...new Set(sel.flatMap(x=>x.c))],qss=[];
+  for(let i=0;i===0||i<cods.length;i+=32){const qs=new URLSearchParams(mc?{municipio:mc}:{uf});if(cods.length)qs.set($('csec').checked?'cnae':'cnae_fiscal',cods.slice(i,i+32).join(','));qs.set('limit','1000');qss.push(qs.toString())}
+  const key=qss.join('|'),resta=()=>lotes.some(x=>!x.fim);
+  const nova=!more||key!==lastQ;if(!nova&&!resta())return;
   if(senha){setBusy(true);$('st').textContent='Conferindo o que já foi exportado…';await Promise.race([sync(),sleep(8000)])}
   hid=new Set(exp); /* também no Buscar mais: o que já saiu num CSV não entra no próximo */
   if(nova){
-    visA=new Set(vis);raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
+    visA=new Set(vis);raw=[];seen=new Set();lotes=qss.map(q=>({q,cur:null,p:0,fim:false}));lastQ=key;anim=new Set();$('pb').style.width='0'}
   setBusy(true);abort=false;$('more').hidden=true;
   if(!shown().length)skeleton();
   const meta=+$('meta').value,start=shown().length;let pages=0,anal=raw.length;
   try{
     while(!abort&&pages<60){
-      const u=MR+'?'+key+(cursor?'&cursor='+encodeURIComponent(cursor):'');
+      const lo=lotes.filter(x=>!x.fim).sort((a,b)=>a.p-b.p)[0];if(!lo)break;
+      const u=MR+'?'+lo.q+(lo.cur?'&cursor='+encodeURIComponent(lo.cur):'');
       $('st').innerHTML=`Analisando empresas… <b>${anal.toLocaleString('pt-BR')}</b> vistas até agora`;
       const res=await get(u);const data=res&&Array.isArray(res.data)?res.data:[];
       for(const r of data){const c=dig(r.cnpj);if(!seen.has(c)){seen.add(c);raw.push(r)}}
-      anal=raw.length;cursor=res&&res.cursor?res.cursor:null;pages++;
+      anal=raw.length;lo.cur=res&&res.cursor?res.cursor:null;lo.fim=!lo.cur;lo.p++;pages++;
       const got=shown().length-start;$('pb').style.width=Math.max(4,Math.min(100,got/meta*100))+'%';render();
-      if(!cursor||got>=meta)break}
+      if(!resta()||(got>=meta&&lotes.every(x=>x.p)))break}
     const n=shown().length;
-    $('st').innerHTML=`<b>${n.toLocaleString('pt-BR')}</b> leads de <b>${anal.toLocaleString('pt-BR')}</b> empresas analisadas${nHid()?' · <b>'+nHid().toLocaleString('pt-BR')+'</b> já exportadas ocultas':''}${cursor?' · há mais para buscar':' · fim da base para esse filtro'}`;
+    $('st').innerHTML=`<b>${n.toLocaleString('pt-BR')}</b> leads de <b>${anal.toLocaleString('pt-BR')}</b> empresas analisadas${nHid()?' · <b>'+nHid().toLocaleString('pt-BR')+'</b> já exportadas ocultas':''}${resta()?' · há mais para buscar':' · fim da base para esse filtro'}`;
   }catch(e){if(e.message!=='rede')$('st').textContent='A busca parou: '+(e.message==='limite'?'a base da Receita continua ocupada. Clique em Buscar leads de novo daqui a alguns minutos.':(e.message==='parado'?'você parou.':'erro '+e.message+'. Tente escolher uma cidade.'))}
-  setBusy(false);$('more').hidden=!cursor;$('pb').style.width='100%';render();markVis(cur)}
+  setBusy(false);$('more').hidden=!resta();$('pb').style.width='100%';render();markVis(cur)}
 function skeleton(){$('out').innerHTML=`<div class="card"><table>${thead}<tbody>${Array.from({length:7},(_,i)=>`<tr class="sk in" style="--d:${i}"><td><div style="width:70%"></div><div style="width:45%"></div></td><td><div style="width:80%"></div><div style="width:50%"></div></td><td><div style="width:60%"></div></td><td><div style="width:55%"></div></td><td><div style="width:40%"></div></td></tr>`).join('')}</tbody></table></div>`}
 
 /* ---------- tabela ---------- */
@@ -518,13 +542,19 @@ function dl(l,name){const b=new Blob(['\ufeff'+table(l,';')],{type:'text/csv;cha
 const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
 /* ---------- eventos ---------- */
-$('uf').innerHTML=UFS.map(u=>`<option${u==='SP'?' selected':''}>${u}</option>`).join('');
-loadMun();loadCnae();updN();updExp();check();iniSync();
-$('uf').addEventListener('change',loadMun);
+loadCnae();
+try{const j=JSON.parse(lsG('leads-pref')||'{}');const u=(j.ufs||[]).filter(x=>UFS.includes(x));if(u.length)ufs=u;sel=(j.sel||[]).map(itemCnae).filter(Boolean);for(const x of document.querySelectorAll('#porte input'))x.checked=(j.porte||[]).includes(x.value)}catch(e){}
+chips();loadMun();resumo();updN();updExp();check();iniSync();
+$('uf').addEventListener('change',()=>{const u=$('uf').value;if(!u)return;ufs.push(u);chips();loadMun();savePref()});
+$('ufs').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b){ufs=ufs.filter(u=>u!==b.dataset.u);chips();loadMun();savePref()}});
+$('cnaes').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){sel=sel.filter(x=>x.k!==b.dataset.k);chips();savePref()}});
+/* escolher na lista de sugestões já adiciona */
+$('cnae').addEventListener('input',()=>{const v=$('cnae').value;if([...$('dl-cnae').options].some(o=>o.value===v))addCnae(cnaeCode())});
+$('porte').addEventListener('change',savePref);
 $('f').addEventListener('submit',e=>{e.preventDefault();run(false)});
 $('more').addEventListener('click',()=>run(true));
 $('stop').addEventListener('click',()=>{abort=true});
-function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('porte').value)a.push('porte filtrado');if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
+function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if(portes().length)a.push('porte '+[...document.querySelectorAll('#porte input:checked')].map(x=>x.parentNode.textContent.toLowerCase()).join(' ou '));if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
 for(const id of['sit','porte','ctel','ccel','cmat','cexp','cvis','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
 $('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
