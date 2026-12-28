@@ -1,71 +1,10 @@
 // Sincroniza entre aparelhos: empresas exportadas, já vistas e a "Minha lista".
-// Variáveis no projeto da Vercel: POSTGRES_URL (criada pela integração Supabase) ou DATABASE_URL, e SENHA_ACESSO.
-const crypto = require('crypto');
-const { Pool } = require('pg');
+// Só responde a quem entrou com uma conta aprovada (ver conta.js).
+const { banco, transacao, preparar, configurado, usuario } = require('./_comum');
 
 const PAG_MARCAS = 50000;
 const PAG_LISTA = 300;
-const MAX_FALHAS = 10; // senhas erradas por IP a cada 15 minutos
 
-let pool;
-let pronto;
-
-// O Supabase usa certificado próprio, que o Node não reconhece: a conexão segue criptografada,
-// mas sem conferir a autoridade do certificado. Nos outros bancos a conferência continua.
-function conexao() {
-  const url = new URL(process.env.DATABASE_URL || process.env.POSTGRES_URL);
-  if (!/\.supabase\.(com|co)$/.test(url.hostname)) return { connectionString: url.href };
-  url.search = '';
-  return { connectionString: url.href, ssl: { rejectUnauthorized: false } };
-}
-
-function banco() {
-  if (!pool) pool = new Pool({ ...conexao(), max: 3 });
-  return pool;
-}
-
-// A trava garante que os números de revisão ficam visíveis em ordem para quem lê.
-async function transacao(fn) {
-  const c = await banco().connect();
-  try {
-    await c.query('begin');
-    await c.query('select pg_advisory_xact_lock(724501)');
-    const r = await fn(c);
-    await c.query('commit');
-    return r;
-  } catch (e) {
-    await c.query('rollback').catch(() => {});
-    throw e;
-  } finally {
-    c.release();
-  }
-}
-
-function preparar() {
-  if (!pronto) {
-    pronto = transacao((c) => c.query(`
-      create sequence if not exists leads_rev;
-      create table if not exists leads_empresas (
-        cnpj text primary key,
-        vista_em timestamptz,
-        exportada_em timestamptz,
-        rev bigint not null default nextval('leads_rev'),
-        lista jsonb,
-        lista_rev bigint
-      );
-      create index if not exists leads_empresas_rev on leads_empresas (rev);
-      create index if not exists leads_empresas_lista_rev on leads_empresas (lista_rev);
-      create table if not exists leads_falhas (ip text not null, em timestamptz not null default now());
-      create index if not exists leads_falhas_ip on leads_falhas (ip, em);
-      -- fecha as tabelas para a API pública do Supabase; só esta função acessa
-      alter table leads_empresas enable row level security;
-      alter table leads_falhas enable row level security;
-    `)).catch((e) => { pronto = null; throw e; });
-  }
-  return pronto;
-}
-
-const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const cnpjs = (l) => [...new Set((Array.isArray(l) ? l : []).filter((c) => typeof c === 'string' && /^\d{14}$/.test(c)))];
 
 function itens(o) {
@@ -96,22 +35,11 @@ async function gravar(b) {
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const senha = process.env.SENHA_ACESSO;
-  if (!senha || !(process.env.DATABASE_URL || process.env.POSTGRES_URL)) return res.status(503).json({ erro: 'nao_configurado' });
-  let enviada = '';
-  try { enviada = decodeURIComponent(String(req.headers['x-senha'] || '')); } catch (e) { /* cabeçalho inválido: trata como sem senha */ }
-  if (!enviada) return res.status(401).json({ erro: 'senha' });
+  if (!configurado()) return res.status(503).json({ erro: 'nao_configurado' });
   try {
     await preparar();
+    if (!await usuario(req)) return res.status(401).json({ erro: 'entrar' });
     const db = banco();
-    const ip = String(req.headers['x-real-ip'] || 'local');
-    const f = await db.query("select count(*)::int n from leads_falhas where ip = $1 and em > now() - interval '15 minutes'", [ip]);
-    if (f.rows[0].n >= MAX_FALHAS) return res.status(429).json({ erro: 'muitas_tentativas' });
-    if (!crypto.timingSafeEqual(hash(enviada), hash(senha))) {
-      await db.query('insert into leads_falhas (ip) values ($1)', [ip]);
-      await db.query("delete from leads_falhas where em < now() - interval '1 day'");
-      return res.status(401).json({ erro: 'senha' });
-    }
     if (req.method === 'POST') {
       await gravar(req.body && typeof req.body === 'object' ? req.body : {});
       return res.status(200).json({ ok: true });
