@@ -76,7 +76,7 @@ body.fora main,body.fora .tabs,body.fora #syn{display:none}
   </div>
   <div class="tabs" role="tablist">
     <button role="tab" id="t-busca" aria-selected="true">Buscar</button>
-    <button role="tab" id="t-lista" aria-selected="false">Minha lista <span id="nlista"></span></button>
+    <button role="tab" id="t-lista" aria-selected="false">Minhas listas <span id="nlista"></span></button>
   </div>
   <form class="syn" id="syn" hidden><span id="synt" role="status"></span>
     <button id="synr" type="button" hidden>Tentar de novo</button><button id="synq" type="button" hidden>Contas</button><button id="syns" type="button" hidden>Sair</button></form>
@@ -194,6 +194,7 @@ details summary::-webkit-details-marker{display:none}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;justify-content:center;animation:up .4s both}
 .tools button{min-height:40px;padding:0 14px;font-size:14px}
 .tools select{width:auto;min-height:40px;padding:6px 10px;font-size:14px}
+#qcnae{max-width:min(320px,100%)}
 .sec-c{margin-bottom:14px}
 .sec-c summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 4px;text-align:left}
 .sec-c summary h3{flex:1 1 220px;font-size:16px;line-height:1.3;font-weight:700}
@@ -248,7 +249,8 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
   <div class="ins" id="ins" hidden></div>
   <div class="tools" id="tools" hidden>
     <select id="ord" aria-label="Ordenar"><option value="score">Melhor pontuação</option><option value="nova">Mais novas</option><option value="velha">Mais antigas</option><option value="cap">Maior capital</option><option value="nome">Nome A–Z</option></select>
-    <button class="sec" id="savall" type="button">Salvar todos na lista</button>
+    <select id="qcnae" aria-label="Atividade da lista"></select>
+    <button class="sec" id="savall" type="button">Criar listas</button>
     <button class="sec" id="csv" type="button">Baixar CSV</button>
     <button class="sec" id="copy" type="button">Copiar tabela</button>
   </div>
@@ -258,7 +260,7 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
 </section>
 
 <section id="v-lista" hidden style="padding-block:26px">
-  <div class="tools"><select id="fst" aria-label="Filtrar status"><option value="">Todos os status</option></select><button class="sec" id="tsec" type="button" hidden>Fechar seções</button><button class="sec" id="csv2" type="button">Baixar CSV da lista</button><button class="sec" id="clr" type="button">Limpar lista</button></div>
+  <div class="tools"><button class="sec" id="tsec" type="button" hidden>Fechar listas</button><button class="sec" id="csv2" type="button">Baixar CSV de todas</button><button class="sec" id="clr" type="button">Apagar todas</button></div>
   <div id="out2"></div>
 </section>
 </main>
@@ -278,14 +280,11 @@ tr.in{animation:up .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(-
 #dr dl{display:grid;grid-template-columns:8.5em minmax(0,1fr);background:var(--pan);border:1.5px solid var(--line);border-radius:16px;padding:16px;gap:8px 12px;font-size:15px;margin:18px 0}
 #dr dt{color:var(--mut);font-size:13px;padding-top:2px}#dr dd{margin:0;overflow-wrap:anywhere}
 #dr h3{font-size:16px;margin:22px 0 8px;text-align:center}
-.stsel{justify-content:center}
 .links{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px;justify-content:center}
 .links a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;background:var(--pan);border:1.5px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;transition:border-color .2s,transform .15s}
 .links a:hover{border-color:var(--or);transform:translateY(-1px)}
 .links a.w{background:#25D366;color:#fff;border-color:#25D366}
 .x{position:absolute;right:16px;top:16px;background:#ffffff33;min-height:40px;width:40px;padding:0;font-size:22px;color:#fff}
-.stsel{display:flex;gap:6px;flex-wrap:wrap}.stsel button{min-height:38px;padding:0 13px;font-size:14px;background:var(--pan2)}
-.stsel button[aria-pressed=true]{background:var(--or);color:#fff;animation:bump .3s}
 ul.q{margin:0;padding-left:18px;font-size:15px}ul.q li{margin-bottom:4px}
 #toast{position:fixed;left:50%;bottom:22px;background:var(--oi);color:#fff;padding:11px 18px;border-radius:12px;font-weight:600;z-index:10;box-shadow:0 10px 30px #0004;border-left:4px solid var(--or);transform:translate(-50%,120px);opacity:0;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
 #toast.on{transform:translate(-50%,0);opacity:1}
@@ -306,7 +305,6 @@ const MR=local?'/mr/':'https://minhareceita.org/';
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const UFS='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 const CNAES=[['5611201','Restaurantes e similares'],['5611203','Lanchonetes, casas de chá, de sucos e similares'],['5620104','Fornecimento de alimentos preparados para consumo domiciliar'],['4711302','Supermercados'],['4712100','Minimercados, mercearias e armazéns'],['4721102','Padaria e confeitaria com predominância de revenda'],['4781400','Comércio varejista de artigos do vestuário e acessórios'],['4771701','Farmácias (comércio varejista de medicamentos)'],['4744099','Comércio varejista de materiais de construção em geral'],['4530703','Comércio a varejo de peças e acessórios para veículos'],['4520001','Manutenção e reparação mecânica de veículos'],['9602501','Cabeleireiros, manicure e pedicure'],['9602502','Atividades de estética e outros serviços de beleza'],['9313100','Atividades de condicionamento físico (academias)'],['8630504','Atividade odontológica'],['8630503','Atividade médica ambulatorial restrita a consultas'],['8650004','Fisioterapia'],['7500100','Atividades veterinárias'],['6201501','Desenvolvimento de programas de computador sob encomenda'],['6202300','Desenvolvimento e licenciamento de programas customizáveis'],['6203100','Desenvolvimento e licenciamento de programas não customizáveis'],['6204000','Consultoria em tecnologia da informação'],['6311900','Tratamento de dados, provedores de aplicação e hospedagem'],['7319002','Promoção de vendas'],['7311400','Agências de publicidade'],['7020400','Consultoria em gestão empresarial'],['6920601','Atividades de contabilidade'],['6911701','Serviços advocatícios'],['6821801','Corretagem na compra e venda de imóveis'],['4120400','Construção de edifícios'],['4321500','Instalação e manutenção elétrica'],['8211300','Serviços combinados de escritório e apoio administrativo'],['8599604','Treinamento em desenvolvimento profissional e gerencial'],['8513900','Ensino fundamental'],['5510801','Hotéis'],['7911200','Agências de viagens'],['4930202','Transporte rodoviário de carga intermunicipal'],['1091102','Fabricação de produtos de padaria e confeitaria'],['8121400','Limpeza em prédios e em domicílios'],['8011101','Atividades de vigilância e segurança privada']];
-const STS=[['novo','Novo'],['contato','Em contato'],['qualif','Qualificado'],['cliente','Cliente'],['desc','Descartado']];
 let raw=[],seen=new Set(),lotes=[],busy=false,abort=false,lastQ='',muns=[],cnaes=CNAES.slice(),anim=new Set();
 let store={};try{store=JSON.parse(localStorage.getItem('leads-rf')||'{}')}catch(e){}
 /* empresas já exportadas: não voltam a aparecer nas próximas buscas */
@@ -325,17 +323,17 @@ const markVis=l=>{const cs=l.map(r=>dig(r.cnpj)).filter(c=>!vis.has(c));if(!cs.l
 const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 /* conta: quem está conectado; ant: conta cuja sessão expirou (as mudanças seguem na fila) */
 let conta=lsG('leads-conta')||'',ant=lsG('leads-ant')||'',revM='0',revL='0',sinc=null,envT=0;
-const vazia=()=>({zerarExp:false,zerarLista:false,exp:new Set(),vis:new Set(),lista:new Set(),novo:new Set()});
-const TIPOS=['exp','vis','lista','novo'];
+const vazia=()=>({zerarExp:false,zerarLista:false,exp:new Set(),vis:new Set(),lista:new Set(),novo:new Set(),tira:new Set()});
+const TIPOS=['exp','vis','lista','novo','tira'];
 let pend=vazia(),voo=null;
 try{const j=JSON.parse(lsG('leads-pend')||'{}');pend.zerarExp=!!j.zerarExp;pend.zerarLista=!!j.zerarLista;for(const k of TIPOS)pend[k]=new Set(j[k]||[])}catch(e){}
 /* junta o que estava sendo enviado com o que mudou depois; zerar descarta o que veio antes */
-const junta=(a,b)=>{const o=vazia();o.zerarExp=a.zerarExp||b.zerarExp;o.zerarLista=a.zerarLista||b.zerarLista;for(const k of TIPOS){const corta=k==='exp'?b.zerarExp:k==='vis'?false:b.zerarLista;o[k]=new Set([...(corta?[]:a[k]),...b[k]])}return o};
+const junta=(a,b)=>{const o=vazia();o.zerarExp=a.zerarExp||b.zerarExp;o.zerarLista=a.zerarLista||b.zerarLista;for(const k of TIPOS){const corta=k==='exp'?b.zerarExp:k==='vis'?false:b.zerarLista;o[k]=new Set([...(corta?[]:a[k]),...b[k]])}for(const c of b.tira){o.lista.delete(c);o.novo.delete(c)}for(const c of[...b.lista,...b.novo])o.tira.delete(c);return o};
 const savePend=()=>{const t=voo?junta(voo,pend):pend,o={zerarExp:t.zerarExp,zerarLista:t.zerarLista};for(const k of TIPOS)o[k]=[...t[k]];lsS('leads-pend',JSON.stringify(o))};
 const temPend=p=>p.zerarExp||p.zerarLista||TIPOS.some(k=>p[k].size);
 const agenda=()=>{clearTimeout(envT);envT=setTimeout(sync,800)};
-function fila(k,cs){if(!(conta||ant)||!cs.length)return;for(const c of cs)pend[k].add(c);savePend();agenda()}
-function filaZera(k){if(!(conta||ant))return;if(k==='exp'){pend.zerarExp=true;pend.exp.clear()}else{pend.zerarLista=true;pend.lista.clear();pend.novo.clear()}savePend();agenda()}
+function fila(k,cs){if(!(conta||ant)||!cs.length)return;for(const c of cs){pend[k].add(c);if(k==='tira'){pend.lista.delete(c);pend.novo.delete(c)}else if(k==='lista'||k==='novo')pend.tira.delete(c)}savePend();agenda()}
+function filaZera(k){if(!(conta||ant))return;if(k==='exp'){pend.zerarExp=true;pend.exp.clear()}else{pend.zerarLista=true;pend.lista.clear();pend.novo.clear();pend.tira.clear()}savePend();agenda()}
 async function api(q,body){
   const r=await fetch('/api/sync'+q,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
   if(!r.ok)throw Object.assign(new Error('sync'),{st:r.status});return r.json()}
@@ -344,7 +342,7 @@ async function envia(){
   voo=pend;pend=vazia();
   try{
     if(voo.zerarExp||voo.zerarLista)await api('',{zerarExp:voo.zerarExp,zerarLista:voo.zerarLista});
-    for(const k of['exp','vis']){const l=[...voo[k]];for(let i=0;i<l.length;i+=20000)await api('',{[k]:l.slice(i,i+20000)})}
+    for(const k of['exp','vis','tira']){const l=[...voo[k]];for(let i=0;i<l.length;i+=20000)await api('',{[k]:l.slice(i,i+20000)})}
     for(const k of['lista','novo']){const l=[...voo[k]].filter(c=>store[c]);for(let i=0;i<l.length;i+=100)await api('',{[k]:Object.fromEntries(l.slice(i,i+100).filter(c=>store[c]).map(c=>[c,store[c]]))})}
   }catch(e){pend=junta(voo,pend);throw e}finally{voo=null;savePend()}}
 async function recebe(){
@@ -355,7 +353,7 @@ async function recebe(){
       if(e&&!exp.has(c)){exp.add(c);mE=true}else if(!e&&exp.delete(c)){hid.delete(c);mE=true}}
     revM=j.rev}while(j.mais);
   do{j=await api('?tipo=lista&desde='+revL);
-    for(const [c,it] of j.itens){if(pend.zerarLista||pend.lista.has(c)||pend.novo.has(c))continue;
+    for(const [c,it] of j.itens){if(pend.zerarLista||pend.lista.has(c)||pend.novo.has(c)||pend.tira.has(c))continue;
       if(it)store[c]=it;else delete store[c];mL=true}
     revL=j.rev}while(j.mais);
   if(mE)saveExp();if(mV)saveVis();if(mL){save();if(!drR&&!$('v-lista').hidden)renderL()}}
@@ -572,7 +570,7 @@ function rowHtml(r,i,list){const to=telsO(r),dc=decisor(r),c=dig(r.cnpj),s=store
   <td>${esc(cap(r.cnae_fiscal_descricao))}<div class="sub">${esc(cap(r.municipio))}/${esc(r.uf)}${r.bairro?' · '+esc(cap(r.bairro)):''}</div></td>
   <td>${to.map(x=>`<span style="white-space:nowrap">${esc(fTel(x.t))}</span><br><span class="tg t${x.n}">${NIVEL[x.n]}</span>`).join('<br>')}${to.filter(x=>isCel(x.t)).slice(0,1).map(x=>`<br><a class="wa" href="${esc(zap(r,x.t))}" target="_blank" rel="noopener">WhatsApp</a>`).join('')}</td>
   <td>${esc(fData(r.data_inicio_atividade))}<div class="sub">${esc(cap(porte(r)))}</div></td>
-  <td><div class="sc">${sc}<i><i style="width:${sc}%"></i></i></div>${visA.has(c)&&list==='b'?'<span class="pill">Já vista</span>':''}${s?`<span class="pill on">${esc(STS.find(x=>x[0]===s.s)?.[1]||'Salvo')}</span>`:''}</td></tr>`}
+  <td><div class="sc">${sc}<i><i style="width:${sc}%"></i></i></div>${visA.has(c)&&list==='b'?'<span class="pill">Já vista</span>':''}${s&&list==='b'?'<span class="pill on">Na lista</span>':''}</td></tr>`}
 const thead='<thead><tr><th>Empresa</th><th>Atividade e local</th><th>Contato</th><th>Abertura</th><th>Pontos</th></tr></thead>';
 let cur=[];
 function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hidden=false;
@@ -582,18 +580,23 @@ function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hi
   const bars=(t,arr)=>{const mx=arr[0]?arr[0][1]:1;return`<div class="wide"><h4>${t}</h4>${arr.map(([k,v])=>`<div class="hb"><div><i style="width:${v/mx*100}%"></i><em>${esc(cap(k))}</em></div><s>${v}</s></div>`).join('')||'<span>Sem dados</span>'}</div>`};
   const multi=new Set(l.map(r=>r.municipio)).size>1;
   el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${dn.toLocaleString('pt-BR')}</b><span>com provável número do decisor (${pc(dn)})</span></div><div><b>${ct.toLocaleString('pt-BR')}</b><span>só com número de contador ou geral (${pc(ct)})</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
-function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);
+function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);opcCnae();
   if(!cur.length){if(raw.length&&!busy&&(nHid()||nVis()))$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nova nesta busca</h3>As que passam nos filtros já foram listadas ou exportadas antes. Clique em Buscar mais, mude a busca, ou desmarque as opções de ocultar em Mais filtros.</div>';else if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
+const kCnae=r=>dig(r.cnae_fiscal),nCnae=r=>cap(r.cnae_fiscal_descricao)||'Atividade não informada';
+function opcCnae(){const g=new Map(),v=$('qcnae').value;for(const r of cur){const k=kCnae(r),o=g.get(k);o?o.n++:g.set(k,{n:1,d:nCnae(r)})}
+  const l=[...g].sort((a,b)=>b[1].n-a[1].n);$('qcnae').innerHTML=(l.length>1?`<option value="*">Todos os CNAEs (${l.length} listas)</option>`:'')+l.map(([k,o])=>`<option value="${k}">${fCnae(k)} · ${esc(o.d)} (${o.n.toLocaleString('pt-BR')})</option>`).join('');
+  if(v&&(g.has(v)||v==='*'&&l.length>1))$('qcnae').value=v;txtCriar()}
+const txtCriar=()=>{$('savall').textContent=$('qcnae').value==='*'?'Criar listas':'Criar lista'};
 let curL=[],fechadas=new Set();
-/* seções da lista: uma por atividade principal (CNAE), da maior para a menor */
-function renderL(){const f=$('fst').value,g=new Map();
-  for(const x of Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0))){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
+/* listas: uma por atividade principal (CNAE), da maior para a menor */
+function renderL(){const g=new Map();
+  for(const [x] of Object.values(store).map(x=>[x,score(x.r)]).sort((a,b)=>b[1]-a[1])){const k=dig(x.r.cnae_fiscal);if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
   queueMicrotask(updSec);
   const secs=[...g].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));curL=[];
   $('out2').innerHTML=secs.length?secs.map(([k,l])=>{const i0=curL.length;curL.push(...l);const n=l.length;
-    return`<details class="sec-c" data-k="${k}"${fechadas.has(k)?'':' open'}><summary><h3>${esc(cap(l[0].r.cnae_fiscal_descricao)||'Atividade não informada')}<small>${k?fCnae(k)+' · ':''}${n.toLocaleString('pt-BR')} ${n===1?'empresa':'empresas'}</small></h3><button class="sec" type="button" data-csv="${k}">Baixar CSV</button></summary><div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i0+i,'l')).join('')}</tbody></table></div></details>`}).join(''):Object.keys(store).length?'<div class="empty"><div class="dot"></div><h3>Nenhuma empresa com esse status</h3>Escolha outro status acima.</div>':'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador e, se você entrar com sua conta, em todos os aparelhos.</div>'}
-const updSec=()=>{const d=[...document.querySelectorAll('.sec-c')];$('tsec').hidden=d.length<2;$('tsec').textContent=d.some(x=>x.open)?'Fechar seções':'Abrir seções'};
+    return`<details class="sec-c" data-k="${k}"${fechadas.has(k)?'':' open'}><summary><h3>${esc(cap(l[0].r.cnae_fiscal_descricao)||'Atividade não informada')}<small>${k?fCnae(k)+' · ':''}${n.toLocaleString('pt-BR')} ${n===1?'empresa':'empresas'}</small></h3><button class="sec" type="button" data-csv="${k}">Baixar CSV</button><button class="sec" type="button" data-del="${k}">Excluir lista</button></summary><div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i0+i,'l')).join('')}</tbody></table></div></details>`}).join(''):'<div class="empty"><div class="dot"></div><h3>Você ainda não tem listas</h3>Faça uma busca, escolha o CNAE acima dos resultados e clique em Criar lista. Cada CNAE vira uma lista aqui.</div>'}
+const updSec=()=>{const d=[...document.querySelectorAll('.sec-c')];$('tsec').hidden=d.length<2;$('tsec').textContent=d.some(x=>x.open)?'Fechar listas':'Abrir listas'};
 function updN(){const n=Object.keys(store).length;$('nlista').textContent=n?'('+n+')':''}
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
@@ -612,7 +615,7 @@ function open(r){drR=r;const c=dig(r.cnpj),to=telsO(r),dc=decisor(r),s=store[c]|
   <a href="https://www.google.com/search?q=${q((nome(r)||'')+' '+(r.municipio||''))}" target="_blank" rel="noopener">Empresa no Google</a>
   <a href="https://www.google.com/maps/search/?api=1&query=${q(addr)}" target="_blank" rel="noopener">Ver no mapa</a>
   <button class="sec" id="cpy" type="button" style="min-height:40px;font-size:14px">Copiar dados</button></div>
-  <h3>Status na minha lista</h3><div class="stsel">${STS.map(([k,l])=>`<button type="button" data-s="${k}" aria-pressed="${s.s===k}">${l}</button>`).join('')}</div>
+  <h3>Lista de ${esc(nCnae(r))}</h3><div class="links"><button class="sec" id="blista" type="button">${txtB(c)}</button></div>
   <label for="nota" style="margin-top:12px">Anotações</label><textarea id="nota" rows="3" placeholder="Ex.: falei com o sócio, retornar dia 20">${esc(s.n||'')}</textarea>
   <dl>
     <dt>Telefones</dt><dd>${to.map(x=>`${esc(fTel(x.t))} <span class="tg t${x.n}">${NIVEL[x.n]}</span>`).join('<br>')||'Não informado'}</dd>
@@ -632,11 +635,13 @@ function open(r){drR=r;const c=dig(r.cnpj),to=telsO(r),dc=decisor(r),s=store[c]|
   $('dr').querySelector('article').scrollTop=0;
   $('dr').classList.add('open');$('dr').setAttribute('aria-hidden','false');setTimeout(()=>$('drx').focus(),50)}
 function close(){$('dr').classList.remove('open');$('dr').setAttribute('aria-hidden','true');drR=null;render();renderL()}
-function setSt(r,k,n){const c=dig(r.cnpj);const o=store[c]||{r:slim(r),t:Date.now()};if(k!==undefined)o.s=k;if(n!==undefined)o.n=n;o.s=o.s||'novo';store[c]=o;save();fila('lista',[c])}
+const txtB=c=>store[c]?'Tirar da lista':'Salvar na lista';
+function guarda(r,n){const c=dig(r.cnpj),o=store[c]||{r:slim(r),t:Date.now()};if(n!==undefined)o.n=n;store[c]=o;save();fila('lista',[c])}
+function tira(cs){for(const c of cs)delete store[c];save();fila('tira',cs)}
 const slim=r=>{const o={};for(const k of['cnpj','razao_social','nome_fantasia','cnae_fiscal','cnae_fiscal_descricao','municipio','uf','bairro','logradouro','descricao_tipo_de_logradouro','numero','complemento','cep','ddd_telefone_1','ddd_telefone_2','email','data_inicio_atividade','porte','opcao_pelo_mei','opcao_pelo_simples','capital_social','descricao_situacao_cadastral','identificador_matriz_filial','natureza_juridica','qsa','cnaes_secundarios'])o[k]=r[k];const tc=tels(r).filter(t=>comum(t,r));if(tc.length)o.tel_comum=tc;return o};
 
 /* ---------- exportação ---------- */
-const COLS=[['CNPJ',r=>fCnpj(r.cnpj)],['Razão social',r=>r.razao_social],['Nome fantasia',r=>r.nome_fantasia],['Situação',r=>sit(r)],['CNAE',r=>fCnae(r.cnae_fiscal)],['Atividade',r=>r.cnae_fiscal_descricao],['Decisor',r=>cap(decisor(r)?.nome||'')],['Cargo',r=>decisor(r)?.cargo||''],['Telefone 1',r=>fTel(telsO(r)[0]?.t||'')],['Tipo 1',r=>NIVEL[telsO(r)[0]?.n]||''],['Telefone 2',r=>fTel(telsO(r)[1]?.t||'')],['Tipo 2',r=>NIVEL[telsO(r)[1]?.n]||''],['E-mail',mail],['Endereço',end],['Cidade',r=>r.municipio],['UF',r=>r.uf],['CEP',r=>r.cep],['Abertura',r=>fData(r.data_inicio_atividade)],['Porte',porte],['Capital social',r=>r.capital_social],['Sócios',r=>(r.qsa||[]).map(p=>p.nome_socio).join('; ')],['Pontos',score],['Status',r=>STS.find(x=>x[0]===store[dig(r.cnpj)]?.s)?.[1]||''],['Anotações',r=>store[dig(r.cnpj)]?.n||'']];
+const COLS=[['CNPJ',r=>fCnpj(r.cnpj)],['Razão social',r=>r.razao_social],['Nome fantasia',r=>r.nome_fantasia],['Situação',r=>sit(r)],['CNAE',r=>fCnae(r.cnae_fiscal)],['Atividade',r=>r.cnae_fiscal_descricao],['Decisor',r=>cap(decisor(r)?.nome||'')],['Cargo',r=>decisor(r)?.cargo||''],['Telefone 1',r=>fTel(telsO(r)[0]?.t||'')],['Tipo 1',r=>NIVEL[telsO(r)[0]?.n]||''],['Telefone 2',r=>fTel(telsO(r)[1]?.t||'')],['Tipo 2',r=>NIVEL[telsO(r)[1]?.n]||''],['E-mail',mail],['Endereço',end],['Cidade',r=>r.municipio],['UF',r=>r.uf],['CEP',r=>r.cep],['Abertura',r=>fData(r.data_inicio_atividade)],['Porte',porte],['Capital social',r=>r.capital_social],['Sócios',r=>(r.qsa||[]).map(p=>p.nome_socio).join('; ')],['Pontos',score],['Anotações',r=>store[dig(r.cnpj)]?.n||'']];
 const table=(l,sep)=>[COLS.map(c=>c[0]),...l.map(r=>COLS.map(c=>c[1](r)??''))].map(row=>row.map(v=>{v=String(v);return sep===';'&&/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v.replace(/\t|\n/g,' ')}).join(sep)).join('\r\n');
 function dl(l,name){const b=new Blob(['\ufeff'+table(l,';')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('CSV baixado ('+l.length+' leads)')}
 const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -660,23 +665,29 @@ $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e
 $('out2').addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k!==undefined){e.target.open?fechadas.delete(k):fechadas.add(k);updSec()}},true);
 $('tsec').addEventListener('click',()=>{const d=[...document.querySelectorAll('.sec-c')],a=!d.some(x=>x.open);for(const x of d)x.open=a});
 $('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;
-  const b=e.target.closest('[data-csv]');if(b){e.preventDefault();const k=b.dataset.csv,l=curL.map(x=>x.r).filter(r=>dig(r.cnae_fiscal)===k);dl(l,'minha-lista-'+(k||'sem-cnae')+'-'+stamp()+'.csv');markExp(l);return}
+  const b=e.target.closest('[data-csv]');if(b){e.preventDefault();const k=b.dataset.csv,l=curL.map(x=>x.r).filter(r=>dig(r.cnae_fiscal)===k);dl(l,'lista-'+(k||'sem-cnae')+'-'+stamp()+'.csv');markExp(l);return}
+  const x=e.target.closest('[data-del]');if(x){e.preventDefault();if(!x.dataset.ok){x.dataset.ok=1;x.textContent=conta?'Excluir em todos os aparelhos?':'Clique de novo para excluir';setTimeout(()=>{delete x.dataset.ok;x.textContent='Excluir lista'},4000);return}
+    tira(Object.keys(store).filter(c=>kCnae(store[c].r)===x.dataset.del));renderL();if(raw.length)render();toast('Lista excluída');return}
   const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
-$('drc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&&drR){setSt(drR,b.dataset.s);for(const x of document.querySelectorAll('[data-s]'))x.setAttribute('aria-pressed',x===b);toast('Salvo na lista: '+b.textContent)}
+$('drc').addEventListener('click',e=>{if(e.target.id==='blista'&&drR){const c=dig(drR.cnpj),b=e.target;
+    if(!store[c]){guarda(drR,$('nota').value||undefined);toast('Salva na lista de '+nCnae(drR))}
+    else if(store[c].n&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Apaga a anotação. Tirar mesmo assim?';return}
+    else{tira([c]);$('nota').value='';toast('Tirada da lista')}
+    delete b.dataset.ok;b.textContent=txtB(c)}
   if(e.target.id==='cpy'&&drR){navigator.clipboard.writeText(COLS.map(c=>c[0]+': '+(c[1](drR)??'')).join('\n')).then(()=>toast('Dados copiados'),()=>toast('Não deu para copiar'))}});
-$('drc').addEventListener('input',e=>{if(e.target.id==='nota'&&drR)setSt(drR,undefined,e.target.value)});
+$('drc').addEventListener('input',e=>{if(e.target.id==='nota'&&drR){guarda(drR,e.target.value);$('blista').textContent=txtB(dig(drR.cnpj))}});
 $('drx').addEventListener('click',close);$('drbg').addEventListener('click',close);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&drR)close()});
 $('csv').addEventListener('click',()=>{dl(cur,'leads-'+stamp()+'.csv');markExp(cur)});
 $('copy').addEventListener('click',()=>navigator.clipboard.writeText(table(cur,'\t')).then(()=>{markExp(cur);toast('Tabela copiada: cole no Excel ou Sheets')},()=>toast('Não deu para copiar')));
-$('savall').addEventListener('click',()=>{let n=0;const ad=[];for(const r of cur){const c=dig(r.cnpj);if(!store[c]){store[c]={r:slim(r),s:'novo',t:Date.now()};ad.push(c);n++}}save();fila('novo',ad);render();toast(n+' leads adicionados à lista')});
-$('fst').innerHTML+=STS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
-$('fst').addEventListener('change',()=>{anim=new Set();renderL()});
-$('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r);dl(l,'minha-lista-'+stamp()+'.csv');markExp(l)});
+$('qcnae').addEventListener('change',txtCriar);
+$('savall').addEventListener('click',()=>{const v=$('qcnae').value,l=cur.filter(r=>v==='*'||kCnae(r)===v),ad=[];for(const r of l){const c=dig(r.cnpj);if(!store[c]){store[c]={r:slim(r),t:Date.now()};ad.push(c)}}
+  save();fila('novo',ad);render();const q=new Set(l.map(kCnae)).size,n=ad.length;toast(n?(q>1?q+' listas salvas':'Lista de '+nCnae(l[0])+' salva')+': '+n.toLocaleString('pt-BR')+(n===1?' empresa nova':' empresas novas'):'Essas empresas já estão nas suas listas')});
+$('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r);dl(l,'listas-'+stamp()+'.csv');markExp(l)});
 $('impexp').addEventListener('click',()=>$('fexp').click());
 $('fexp').addEventListener('change',async e=>{let n=0;const ad=[];for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);ad.push(c);n++}}}e.target.value='';saveExp();fila('exp',ad);hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
 $('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=conta?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
-$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent=conta?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
+$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Apagar todas';delete this.dataset.ok;toast('Listas apagadas')}else{this.dataset.ok=1;this.textContent=conta?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Apagar todas'},4000)}});
 $('syn').addEventListener('submit',e=>e.preventDefault());
 $('synf').addEventListener('submit',e=>{e.preventDefault();if(!conta)entra(modo)});
 $('sync').addEventListener('click',()=>{setModo(modo==='criar'?'entrar':'criar');synUI('pede')});
