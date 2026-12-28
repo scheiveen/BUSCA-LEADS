@@ -66,8 +66,8 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
 <style>
 .grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px;padding-block:26px}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
-aside form{display:grid;gap:14px;position:sticky;top:16px;background:var(--pan);border:1.5px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 20px 50px -30px #FF6B1A66;animation:up .6s .2s both}
-@media(max-width:900px){aside form{position:static}}
+aside form{display:grid;gap:14px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;background:var(--pan);border:1.5px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 20px 50px -30px #FF6B1A66;animation:up .6s .2s both}
+@media(max-width:900px){aside form{position:static;max-height:none;overflow:visible}}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 fieldset{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;display:grid;gap:10px}
 legend{font-family:Montserrat;font-weight:700;font-size:14px;padding:0 6px}
@@ -118,6 +118,9 @@ details summary::-webkit-details-marker{display:none}
     <label class="chk"><input type="checkbox" id="ctel" checked>Com telefone</label>
     <label class="chk"><input type="checkbox" id="ccel">Com celular (WhatsApp)</label>
     <label class="chk"><input type="checkbox" id="cmat">Só matriz</label>
+    <label class="chk"><input type="checkbox" id="cexp" checked>Ocultar empresas já exportadas</label>
+    <p class="hint" style="margin:4px 0 8px"><span id="nexp"></span> Vale para CSV baixado e tabela copiada neste navegador.</p>
+    <div class="acts" style="margin-bottom:10px"><button class="sec" type="button" id="impexp" style="min-height:40px;font-size:14px">Importar CSV já exportado</button><button class="sec" type="button" id="clrexp" style="min-height:40px;font-size:14px">Zerar exportadas</button><input type="file" id="fexp" accept=".csv,text/csv,text/plain" multiple hidden></div>
     <div><label for="q">Palavra no nome</label><input id="q" placeholder="Ex.: pizzaria"></div>
   </fieldset>
   <div style="margin-top:12px"><label for="meta">Quantos leads trazer</label>
@@ -254,6 +257,13 @@ const CNAES=[['5611201','Restaurantes e similares'],['5611203','Lanchonetes, cas
 const STS=[['novo','Novo'],['contato','Em contato'],['qualif','Qualificado'],['cliente','Cliente'],['desc','Descartado']];
 let raw=[],seen=new Set(),cursor=null,busy=false,abort=false,lastQ='',muns=[],cnaes=CNAES.slice(),anim=new Set();
 let store={};try{store=JSON.parse(localStorage.getItem('leads-rf')||'{}')}catch(e){}
+/* empresas já exportadas: não voltam a aparecer nas próximas buscas */
+let exp=new Set();try{exp=new Set(JSON.parse(localStorage.getItem('leads-exp')||'[]'))}catch(e){}
+let hid=new Set(exp);
+const updExp=()=>{const n=exp.size;$('nexp').textContent=n?n.toLocaleString('pt-BR')+(n===1?' empresa já exportada.':' empresas já exportadas.'):'Nenhuma empresa exportada ainda.';$('clrexp').hidden=!n};
+const saveExp=()=>{try{localStorage.setItem('leads-exp',JSON.stringify([...exp]))}catch(e){}updExp()};
+const markExp=l=>{for(const r of l)exp.add(dig(r.cnpj));saveExp()};
+const nHid=()=>$('cexp').checked?raw.filter(r=>hid.has(dig(r.cnpj))).length:0;
 const save=()=>{try{localStorage.setItem('leads-rf',JSON.stringify(store))}catch(e){}updN()};
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)};
 
@@ -287,6 +297,7 @@ function score(r){const t=tels(r);let s=0;if(t.length)s+=30;if(t.some(isCel))s+=
 
 /* ---------- filtros locais ---------- */
 function pass(r){
+  if($('cexp').checked&&hid.has(dig(r.cnpj)))return false;
   const s=$('sit').value;if(s&&sit(r)!==s)return false;
   const p=$('porte').value,pr=porte(r);
   if(p==='MEI'&&pr!=='MEI')return false;if(p==='NOMEI'&&pr==='MEI')return false;
@@ -351,7 +362,7 @@ async function run(more){
   if(!mc&&!cc){toast('Escolha uma cidade ou uma atividade.');return}
   const qs=mc?new URLSearchParams({municipio:mc}):new URLSearchParams({uf});if(cc)qs.set($('csec').checked?'cnae':'cnae_fiscal',cc);qs.set('limit','1000');
   const key=qs.toString();
-  if(!more||key!==lastQ){raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
+  if(!more||key!==lastQ){hid=new Set(exp);raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
   else if(!cursor)return;
   setBusy(true);abort=false;$('more').hidden=true;
   if(!shown().length)skeleton();
@@ -366,7 +377,7 @@ async function run(more){
       const got=shown().length-start;$('pb').style.width=Math.max(4,Math.min(100,got/meta*100))+'%';render();
       if(!cursor||got>=meta)break}
     const n=shown().length;
-    $('st').innerHTML=`<b>${n.toLocaleString('pt-BR')}</b> leads de <b>${anal.toLocaleString('pt-BR')}</b> empresas analisadas${cursor?' · há mais para buscar':' · fim da base para esse filtro'}`;
+    $('st').innerHTML=`<b>${n.toLocaleString('pt-BR')}</b> leads de <b>${anal.toLocaleString('pt-BR')}</b> empresas analisadas${nHid()?' · <b>'+nHid().toLocaleString('pt-BR')+'</b> já exportadas ocultas':''}${cursor?' · há mais para buscar':' · fim da base para esse filtro'}`;
   }catch(e){if(e.message!=='rede')$('st').textContent='A busca parou: '+(e.message==='limite'?'a base da Receita continua ocupada. Clique em Buscar leads de novo daqui a alguns minutos.':(e.message==='parado'?'você parou.':'erro '+e.message+'. Tente escolher uma cidade.'))}
   setBusy(false);$('more').hidden=!cursor;$('pb').style.width='100%';render()}
 function skeleton(){$('out').innerHTML=`<div class="card"><table>${thead}<tbody>${Array.from({length:7},(_,i)=>`<tr class="sk in" style="--d:${i}"><td><div style="width:70%"></div><div style="width:45%"></div></td><td><div style="width:80%"></div><div style="width:50%"></div></td><td><div style="width:60%"></div></td><td><div style="width:55%"></div></td><td><div style="width:40%"></div></td></tr>`).join('')}</tbody></table></div>`}
@@ -390,7 +401,7 @@ function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hi
   const multi=new Set(l.map(r=>r.municipio)).size>1;
   el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${fx.toLocaleString('pt-BR')}</b><span>só com telefone fixo (${pc(fx)})</span></div><div><b>${med?med.toFixed(1).replace('.',','):'–'}</b><span>anos de empresa, em média</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
 function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);
-  if(!cur.length){if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
+  if(!cur.length){if(raw.length&&!busy&&nHid()&&!raw.some(r=>{const c=dig(r.cnpj),h=hid.delete(c),k=pass(r);if(h)hid.add(c);return k&&!h}))$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Tudo desta busca já foi exportado</h3>As empresas que passam nos filtros já saíram em um CSV ou tabela copiada. Clique em Buscar mais, mude a busca, ou desmarque "Ocultar empresas já exportadas" em Mais filtros.</div>';else if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
 let curL=[];
 function renderL(){const f=$('fst').value;const l=Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0));curL=l;
@@ -442,13 +453,13 @@ const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 
 /* ---------- eventos ---------- */
 $('uf').innerHTML=UFS.map(u=>`<option${u==='SP'?' selected':''}>${u}</option>`).join('');
-loadMun();loadCnae();updN();check();
+loadMun();loadCnae();updN();updExp();check();
 $('uf').addEventListener('change',loadMun);
 $('f').addEventListener('submit',e=>{e.preventDefault();run(false)});
 $('more').addEventListener('click',()=>run(true));
 $('stop').addEventListener('click',()=>{abort=true});
 function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('porte').value)a.push('porte filtrado');if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
-for(const id of['sit','porte','ctel','ccel','cmat','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
+for(const id of['sit','porte','ctel','ccel','cmat','cexp','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
 $('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
 $('drc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&&drR){setSt(drR,b.dataset.s);for(const x of document.querySelectorAll('[data-s]'))x.setAttribute('aria-pressed',x===b);toast('Salvo na lista: '+b.textContent)}
@@ -456,12 +467,15 @@ $('drc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&
 $('drc').addEventListener('input',e=>{if(e.target.id==='nota'&&drR)setSt(drR,undefined,e.target.value)});
 $('drx').addEventListener('click',close);$('drbg').addEventListener('click',close);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&drR)close()});
-$('csv').addEventListener('click',()=>dl(cur,'leads-'+stamp()+'.csv'));
-$('copy').addEventListener('click',()=>navigator.clipboard.writeText(table(cur,'\t')).then(()=>toast('Tabela copiada: cole no Excel ou Sheets'),()=>toast('Não deu para copiar')));
+$('csv').addEventListener('click',()=>{dl(cur,'leads-'+stamp()+'.csv');markExp(cur)});
+$('copy').addEventListener('click',()=>navigator.clipboard.writeText(table(cur,'\t')).then(()=>{markExp(cur);toast('Tabela copiada: cole no Excel ou Sheets')},()=>toast('Não deu para copiar')));
 $('savall').addEventListener('click',()=>{let n=0;for(const r of cur){if(!store[dig(r.cnpj)]){store[dig(r.cnpj)]={r:slim(r),s:'novo',t:Date.now()};n++}}save();render();toast(n+' leads adicionados à lista')});
 $('fst').innerHTML+=STS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
 $('fst').addEventListener('change',()=>{anim=new Set();renderL()});
-$('csv2').addEventListener('click',()=>dl(Object.values(store).map(x=>x.r),'minha-lista-'+stamp()+'.csv'));
+$('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r);dl(l,'minha-lista-'+stamp()+'.csv');markExp(l)});
+$('impexp').addEventListener('click',()=>$('fexp').click());
+$('fexp').addEventListener('change',async e=>{let n=0;for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);n++}}}e.target.value='';saveExp();hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
+$('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent='Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
 $('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent='Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
 for(const t of['t-busca','t-lista'])$(t).addEventListener('click',()=>{for(const [a,b] of[['t-busca','v-busca'],['t-lista','v-lista']]){$(a).setAttribute('aria-selected',a===t);$(b).hidden=a!==t}if(t==='t-lista'){anim=new Set();renderL()}});
 $('goone').addEventListener('click',async()=>{const c=dig($('one').value);if(c.length!==14){toast('Digite os 14 números do CNPJ');return}try{const r=await get(MR+c);r?open(r):toast('CNPJ não encontrado')}catch(e){if(e.message!=='rede')toast('Erro ao consultar: '+e.message)}});
