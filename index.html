@@ -32,7 +32,7 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
 <body>
 
 <style>
-.hero{position:relative;overflow:hidden;background:linear-gradient(120deg,#E84E00,#FF6B1A 45%,#FF8A3D);color:#fff;text-align:center}
+.hero{position:relative;overflow:hidden;overflow:clip;background:linear-gradient(120deg,#E84E00,#FF6B1A 45%,#FF8A3D);color:#fff;text-align:center}
 .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(40px);opacity:.55;pointer-events:none}
 .hero::before{width:420px;height:420px;background:#FFC48A;top:-180px;right:8%;animation:fl 14s ease-in-out infinite alternate}
 .hero::after{width:360px;height:360px;background:#E54800;bottom:-200px;left:-60px;animation:fl 18s ease-in-out infinite alternate-reverse}
@@ -49,6 +49,12 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
 .syn{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:14px;font-weight:500}
 .syn input{width:200px;min-height:40px;padding:6px 12px;color:var(--ink)}
 .syn button{min-height:40px;padding:0 14px;background:#fff;color:#B23C00;font-size:14px}
+@media(max-width:600px){.syn,#synf{width:100%}.syn input{width:100%}#synf button{flex:1}}
+.contas{width:min(460px,100%);background:var(--pan);color:var(--ink);border-radius:14px;padding:6px 16px;font-size:14px;text-align:left}
+.contas>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0}
+.contas>div+div{border-top:1px solid var(--line)}
+.contas span{flex:1;overflow-wrap:anywhere}
+.contas button{min-height:36px;padding:0 12px;font-size:13.5px;background:var(--pan2);color:var(--ink)}
 #net{display:none;background:var(--oi);color:#FFD9BD;padding:12px 0;font-size:15px}
 #net code{background:#fff2;padding:1px 6px;border-radius:5px}
 
@@ -63,7 +69,10 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
     <button role="tab" id="t-busca" aria-selected="true">Buscar</button>
     <button role="tab" id="t-lista" aria-selected="false">Minha lista <span id="nlista"></span></button>
   </div>
-  <form class="syn" id="syn" hidden><span id="synt" role="status"></span><input id="synp" type="password" aria-label="Senha de acesso" placeholder="Senha de acesso" autocomplete="current-password"><button id="synb" type="submit">Conectar</button><button id="syns" type="button" hidden>Sair</button></form>
+  <form class="syn" id="syn" hidden><span id="synt" role="status"></span>
+    <span class="syn" id="synf"><input id="syne" type="email" aria-label="E-mail" placeholder="E-mail" autocomplete="username"><input id="synp" type="password" aria-label="Senha" placeholder="Senha (mínimo 8)" autocomplete="current-password"><button id="synb" type="submit">Entrar</button><button id="sync" type="button">Criar conta</button></span>
+    <button id="synr" type="button" hidden>Tentar de novo</button><button id="synq" type="button" hidden>Contas</button><button id="syns" type="button" hidden>Sair</button></form>
+  <div class="contas" id="contas" hidden></div>
 </div></header>
 <div id="net"><div class="wrap" id="netmsg"></div></div>
 
@@ -287,7 +296,8 @@ const markVis=l=>{const cs=l.map(r=>dig(r.cnpj)).filter(c=>!vis.has(c));if(!cs.l
 
 /* ---------- sincronização entre aparelhos (/api/sync) ---------- */
 const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
-let senha=lsG('leads-senha')||'',revM='0',revL='0',sinc=null,envT=0;
+/* conta: quem está conectado; ant: conta cuja sessão expirou (as mudanças seguem na fila) */
+let conta=lsG('leads-conta')||'',ant=lsG('leads-ant')||'',revM='0',revL='0',sinc=null,envT=0;
 const vazia=()=>({zerarExp:false,zerarLista:false,exp:new Set(),vis:new Set(),lista:new Set(),novo:new Set()});
 const TIPOS=['exp','vis','lista','novo'];
 let pend=vazia(),voo=null;
@@ -297,10 +307,10 @@ const junta=(a,b)=>{const o=vazia();o.zerarExp=a.zerarExp||b.zerarExp;o.zerarLis
 const savePend=()=>{const t=voo?junta(voo,pend):pend,o={zerarExp:t.zerarExp,zerarLista:t.zerarLista};for(const k of TIPOS)o[k]=[...t[k]];lsS('leads-pend',JSON.stringify(o))};
 const temPend=p=>p.zerarExp||p.zerarLista||TIPOS.some(k=>p[k].size);
 const agenda=()=>{clearTimeout(envT);envT=setTimeout(sync,800)};
-function fila(k,cs){if(!senha||!cs.length)return;for(const c of cs)pend[k].add(c);savePend();agenda()}
-function filaZera(k){if(!senha)return;if(k==='exp'){pend.zerarExp=true;pend.exp.clear()}else{pend.zerarLista=true;pend.lista.clear();pend.novo.clear()}savePend();agenda()}
+function fila(k,cs){if(!(conta||ant)||!cs.length)return;for(const c of cs)pend[k].add(c);savePend();agenda()}
+function filaZera(k){if(!(conta||ant))return;if(k==='exp'){pend.zerarExp=true;pend.exp.clear()}else{pend.zerarLista=true;pend.lista.clear();pend.novo.clear()}savePend();agenda()}
 async function api(q,body){
-  const r=await fetch('/api/sync'+q,{method:body?'POST':'GET',headers:{'x-senha':encodeURIComponent(senha),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
+  const r=await fetch('/api/sync'+q,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
   if(!r.ok)throw Object.assign(new Error('sync'),{st:r.status});return r.json()}
 async function envia(){
   if(!temPend(pend))return;
@@ -323,19 +333,33 @@ async function recebe(){
     revL=j.rev}while(j.mais);
   if(mE)saveExp();if(mV)saveVis();if(mL){save();if(!drR&&!$('v-lista').hidden)renderL()}}
 function sync(){
-  if(!senha)return Promise.resolve(false);
+  if(!conta)return Promise.resolve(false);
   if(sinc)return sinc;
   sinc=(async()=>{try{await envia();await recebe();synUI('ok');return true}
-    catch(e){if(e.st===401){senha='';lsS('leads-senha',null);synUI('errada')}else synUI(e.st===429?'muitas':'falha');return false}
-    finally{sinc=null;if(senha&&temPend(pend))agenda()}})();
+    catch(e){if(e.st===401){ant=conta;conta='';lsS('leads-ant',ant);lsS('leads-conta',null);synUI('expirou')}else synUI('falha');return false}
+    finally{sinc=null;if(conta&&temPend(pend))agenda()}})();
   return sinc}
+const MSG={ok:()=>'Sincronizado: '+conta,pede:()=>'Entre para usar a mesma lista em todos os aparelhos:',primeira:()=>'Crie a primeira conta. Ela aprova as próximas:',expirou:()=>'Entre de novo para continuar sincronizando:',senha:()=>'E-mail ou senha incorretos.',pendente:()=>'Conta criada. Falta o administrador aprovar.',ja_existe:()=>'Esse e-mail já tem conta. Clique em Entrar.',dados:()=>'Use um e-mail válido e uma senha de 8 letras ou mais.',muitas_tentativas:()=>'Muitas tentativas. Espere 15 minutos.',falha:()=>conta?'Sem sincronizar agora. As mudanças ficam guardadas neste aparelho.':'Não consegui conectar. Tente de novo.'};
 function synUI(m){
-  $('syn').hidden=false;$('synp').hidden=!!senha;$('synb').hidden=!!senha&&m==='ok';$('synb').textContent=senha?'Tentar de novo':'Conectar';$('syns').hidden=!senha;$('expw').textContent=senha?' em qualquer aparelho conectado':' neste navegador';
-  $('synt').textContent={ok:'Sincronizado entre aparelhos',pede:'Conecte para usar a mesma lista em todos os aparelhos:',errada:'Senha incorreta.',muitas:'Muitas tentativas. Espere 15 minutos.',falha:'Sem sincronizar agora. As mudanças ficam guardadas neste aparelho.'}[m]}
+  $('syn').hidden=false;$('synf').hidden=!!conta;$('synr').hidden=!conta||m!=='falha';$('syns').hidden=!conta;if(!conta){$('synq').hidden=true;$('contas').hidden=true}
+  $('expw').textContent=conta?' em qualquer aparelho conectado':' neste navegador';$('synt').textContent=(MSG[m]||MSG.falha)()}
+async function apiConta(body){try{const r=await fetch('/api/conta',{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});const j=await r.json();j.st=r.status;return j}catch(e){return{erro:'falha',st:0}}}
+/* só o administrador recebe a lista de contas */
+function contasUI(l){const q=$('synq');q.hidden=!l;if(!l){$('contas').hidden=true;return}const n=l.filter(x=>!x.aprovado).length;q.textContent=n?'Contas ('+n+' para aprovar)':'Contas';
+  $('contas').innerHTML=l.map(x=>`<div><span>${esc(x.email)}${x.admin?' · administrador':x.aprovado?'':' · aguardando'}</span>${x.admin?'':(x.aprovado?'':`<button type="button" data-ac="aprovar" data-e="${esc(x.email)}">Aprovar</button>`)+`<button type="button" data-ac="remover" data-e="${esc(x.email)}">${x.aprovado?'Remover':'Recusar'}</button>`}</div>`).join('')}
 async function iniSync(){
   if(!location.protocol.startsWith('http'))return;
-  if(senha){await sync();return}
-  try{const r=await fetch('/api/sync');if(r.status===401)synUI('pede')}catch(e){}}
+  if(conta){if(await sync())contasUI((await apiConta()).contas);return}
+  const j=await apiConta();if(j.st===200)synUI(j.vazio?'primeira':ant?'expirou':'pede')}
+async function entra(acao){
+  const email=$('syne').value.trim().toLowerCase(),senha=$('synp').value;if(!email||!senha){synUI('dados');return}
+  $('synb').disabled=$('sync').disabled=true;const j=await apiConta({acao,email,senha});$('synb').disabled=$('sync').disabled=false;
+  if(j.erro){synUI(j.erro);return}
+  $('synp').value='';conta=j.email;
+  /* primeiro acesso neste aparelho: o que já estava aqui entra no banco */
+  if(ant!==conta){pend=vazia();pend.exp=new Set(exp);pend.vis=new Set(vis);pend.novo=new Set(Object.keys(store))}
+  ant='';revM=revL='0';lsS('leads-ant',null);lsS('leads-conta',conta);savePend();
+  if(await sync()){toast('Conectado: lista e exportadas sincronizadas');renderL();contasUI(j.contas)}}
 const nHid=()=>$('cexp').checked?raw.filter(r=>hid.has(dig(r.cnpj))).length:0;
 const save=()=>{try{localStorage.setItem('leads-rf',JSON.stringify(store))}catch(e){}updN()};
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)};
@@ -449,7 +473,7 @@ async function run(more){
   for(let i=0;i===0||i<cods.length;i+=32){const qs=new URLSearchParams(mc?{municipio:mc}:{uf});if(cods.length)qs.set($('csec').checked?'cnae':'cnae_fiscal',cods.slice(i,i+32).join(','));qs.set('limit','1000');qss.push(qs.toString())}
   const key=qss.join('|'),resta=()=>lotes.some(x=>!x.fim);
   const nova=!more||key!==lastQ;if(!nova&&!resta())return;
-  if(senha){setBusy(true);$('st').textContent='Conferindo o que já foi exportado…';await Promise.race([sync(),sleep(8000)])}
+  if(conta){setBusy(true);$('st').textContent='Conferindo o que já foi exportado…';await Promise.race([sync(),sleep(8000)])}
   hid=new Set(exp); /* também no Buscar mais: o que já saiu num CSV não entra no próximo */
   if(nova){
     visA=new Set(vis);raw=[];seen=new Set();lotes=qss.map(q=>({q,cur:null,p:0,fim:false}));lastQ=key;anim=new Set();$('pb').style.width='0'}
@@ -495,7 +519,7 @@ function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
 let curL=[];
 function renderL(){const f=$('fst').value;const l=Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0));curL=l;
-  $('out2').innerHTML=l.length?`<div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i,'l')).join('')}</tbody></table></div>`:'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador e, se você conectar com a senha, em todos os aparelhos.</div>'}
+  $('out2').innerHTML=l.length?`<div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i,'l')).join('')}</tbody></table></div>`:'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador e, se você entrar com sua conta, em todos os aparelhos.</div>'}
 function updN(){const n=Object.keys(store).length;$('nlista').textContent=n?'('+n+')':''}
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
@@ -571,17 +595,16 @@ $('fst').addEventListener('change',()=>{anim=new Set();renderL()});
 $('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r);dl(l,'minha-lista-'+stamp()+'.csv');markExp(l)});
 $('impexp').addEventListener('click',()=>$('fexp').click());
 $('fexp').addEventListener('change',async e=>{let n=0;const ad=[];for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);ad.push(c);n++}}}e.target.value='';saveExp();fila('exp',ad);hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
-$('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=senha?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
-$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent=senha?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
-$('syn').addEventListener('submit',async e=>{e.preventDefault();if(senha){sync();return}const v=$('synp').value;if(!v)return;$('synb').disabled=true;senha=v;
-  /* primeiro acesso: o que já estava neste aparelho entra no banco */
-  pend=vazia();pend.exp=new Set(exp);pend.vis=new Set(vis);pend.novo=new Set(Object.keys(store));revM=revL='0';
-  const ok=await sync();$('synb').disabled=false;$('synp').value='';
-  if(senha){lsS('leads-senha',senha);savePend()}else{pend=vazia();lsS('leads-pend',null)}
-  if(ok){toast('Conectado: lista e exportadas sincronizadas');renderL()}});
+$('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=conta?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
+$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent=conta?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
+$('syn').addEventListener('submit',e=>{e.preventDefault();if(!conta)entra('entrar')});
+$('sync').addEventListener('click',()=>entra('criar'));
+$('synr').addEventListener('click',()=>sync());
+$('synq').addEventListener('click',async()=>{const c=$('contas');c.hidden=!c.hidden;if(!c.hidden)contasUI((await apiConta()).contas)});
+$('contas').addEventListener('click',async e=>{const b=e.target.closest('[data-ac]');if(!b)return;if(b.dataset.ac==='remover'&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Clique de novo';return}b.disabled=true;const j=await apiConta({acao:b.dataset.ac,email:b.dataset.e});if(j.contas)contasUI(j.contas);else{b.disabled=false;toast('Não deu certo. Tente de novo.')}});
 $('syns').addEventListener('click',async()=>{if(!await sync()||temPend(pend)){toast('Ainda há mudanças para enviar. Tente sair de novo quando a conexão voltar.');return}
-  senha='';for(const k of['leads-senha','leads-pend'])lsS(k,null);exp=new Set();vis=new Set();hid=new Set();visA=new Set();store={};saveExp();saveVis();save();synUI('pede');renderL();if(raw.length)render();toast('Você saiu. Os dados continuam no banco.')});
-document.addEventListener('visibilitychange',()=>{if(senha)sync()});
+  await apiConta({acao:'sair'});conta='';for(const k of['leads-conta','leads-pend'])lsS(k,null);exp=new Set();vis=new Set();hid=new Set();visA=new Set();store={};saveExp();saveVis();save();synUI('pede');renderL();if(raw.length)render();toast('Você saiu. Os dados continuam no banco.')});
+document.addEventListener('visibilitychange',()=>{if(conta)sync()});
 for(const t of['t-busca','t-lista'])$(t).addEventListener('click',()=>{for(const [a,b] of[['t-busca','v-busca'],['t-lista','v-lista']]){$(a).setAttribute('aria-selected',a===t);$(b).hidden=a!==t}if(t==='t-lista'){anim=new Set();renderL()}});
 $('goone').addEventListener('click',async()=>{const c=dig($('one').value);if(c.length!==14){toast('Digite os 14 números do CNPJ');return}try{const r=await get(MR+c);r?open(r):toast('CNPJ não encontrado')}catch(e){if(e.message!=='rede')toast('Erro ao consultar: '+e.message)}});
 }
