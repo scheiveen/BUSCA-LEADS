@@ -47,9 +47,14 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
 .tabs button{background:none;min-height:40px;padding:0 16px;color:#fff}
 .tabs button[aria-selected=true]{background:#fff;color:var(--or)}
 .syn{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:14px;font-weight:500}
-.syn input{width:200px;min-height:40px;padding:6px 12px;color:var(--ink)}
 .syn button{min-height:40px;padding:0 14px;background:#fff;color:#B23C00;font-size:14px}
-@media(max-width:600px){.syn,#synf{width:100%}.syn input{width:100%}#synf button{flex:1}}
+#porta{padding-block:36px 60px}
+#synf{display:grid;gap:14px;width:min(420px,100%);margin:auto;background:var(--pan);border:1.5px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 20px 50px -30px #FF6B1A66}
+#synf h2{font-size:24px;font-weight:800}
+#synf p{margin:0;color:var(--mut);font-size:15px}
+#synf p.er{color:light-dark(#B3261E,#FFB4A9);font-weight:500}
+#sync{background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:500}
+body.fora main,body.fora .tabs,body.fora #syn{display:none}
 .contas{width:min(460px,100%);background:var(--pan);color:var(--ink);border-radius:14px;padding:6px 16px;font-size:14px;text-align:left}
 .contas>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0}
 .contas>div+div{border-top:1px solid var(--line)}
@@ -70,7 +75,6 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
     <button role="tab" id="t-lista" aria-selected="false">Minha lista <span id="nlista"></span></button>
   </div>
   <form class="syn" id="syn" hidden><span id="synt" role="status"></span>
-    <span class="syn" id="synf"><input id="syne" type="email" aria-label="E-mail" placeholder="E-mail" autocomplete="username"><input id="synp" type="password" aria-label="Senha" placeholder="Senha (mínimo 8)" autocomplete="current-password"><button id="synb" type="submit">Entrar</button><button id="sync" type="button">Criar conta</button></span>
     <button id="synr" type="button" hidden>Tentar de novo</button><button id="synq" type="button" hidden>Contas</button><button id="syns" type="button" hidden>Sair</button></form>
   <div class="contas" id="contas" hidden></div>
 </div></header>
@@ -107,6 +111,14 @@ details summary::-webkit-details-marker{display:none}
 #go.busy::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#fff6,transparent);animation:sh 1.1s infinite}
 @keyframes sh{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 </style>
+<section class="wrap" id="porta" hidden><form id="synf">
+  <h2 id="ptit">Criar conta</h2>
+  <p id="synm" role="status"></p>
+  <div><label for="syne">E-mail</label><input id="syne" type="email" autocomplete="username"></div>
+  <div><label for="synp">Senha</label><input id="synp" type="password"></div>
+  <button class="pri" id="synb" type="submit">Criar conta</button>
+  <button id="sync" type="button">Já tenho conta</button>
+</form></section>
 <main class="wrap">
 <section id="v-busca" class="grid">
 <aside><form id="f" autocomplete="off">
@@ -339,23 +351,33 @@ function sync(){
     catch(e){if(e.st===401){ant=conta;conta='';lsS('leads-ant',ant);lsS('leads-conta',null);synUI('expirou')}else synUI('falha');return false}
     finally{sinc=null;if(conta&&temPend(pend))agenda()}})();
   return sinc}
-const MSG={ok:()=>'Sincronizado: '+conta,pede:()=>'Entre para usar a mesma lista em todos os aparelhos:',primeira:()=>'Crie a primeira conta. Ela aprova as próximas:',expirou:()=>'Entre de novo para continuar sincronizando:',senha:()=>'E-mail ou senha incorretos.',pendente:()=>'Conta criada. Falta o administrador aprovar.',ja_existe:()=>'Esse e-mail já tem conta. Clique em Entrar.',dados:()=>'Use um e-mail válido e uma senha de 8 letras ou mais.',muitas_tentativas:()=>'Muitas tentativas. Espere 15 minutos.',falha:()=>conta?'Sem sincronizar agora. As mudanças ficam guardadas neste aparelho.':'Não consegui conectar. Tente de novo.'};
+const MSG={pede:'',primeira:'Você será o administrador e aprova as próximas contas.',expirou:'Sua sessão terminou. Entre de novo para continuar.',saiu:'Você saiu. Os dados continuam salvos na sua conta.',senha:'E-mail ou senha incorretos.',pendente:'Conta criada. Assim que o administrador aprovar, você poderá entrar.',ja_existe:'Esse e-mail já tem conta. Digite a senha para entrar.',dados:'Use um e-mail válido e uma senha de 8 caracteres ou mais.',muitas_tentativas:'Muitas tentativas. Espere 15 minutos.',falha:'Não consegui conectar. Tente de novo.'};
+const ERROS=['senha','ja_existe','dados','muitas_tentativas','falha'];
+/* tela inicial: criar conta ou entrar */
+let modo='criar';
+function setModo(m){modo=m;const c=m==='criar';$('ptit').textContent=$('synb').textContent=c?'Criar conta':'Entrar';$('sync').textContent=c?'Já tenho conta':'Criar conta';$('synp').autocomplete=c?'new-password':'current-password'}
 function synUI(m){
-  $('syn').hidden=false;$('synf').hidden=!!conta;$('synr').hidden=!conta||m!=='falha';$('syns').hidden=!conta;if(!conta){$('synq').hidden=true;$('contas').hidden=true}
-  $('expw').textContent=conta?' em qualquer aparelho conectado':' neste navegador';$('synt').textContent=(MSG[m]||MSG.falha)()}
-async function apiConta(body){try{const r=await fetch('/api/conta',{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});const j=await r.json();j.st=r.status;return j}catch(e){return{erro:'falha',st:0}}}
+  const off=!conta;document.body.classList.toggle('fora',off);$('porta').hidden=!off;$('syn').hidden=off;$('expw').textContent=conta?' em qualquer aparelho conectado':' neste navegador';
+  if(off){$('synq').hidden=true;$('contas').hidden=true;if(['expirou','saiu','pendente','ja_existe'].includes(m))setModo('entrar');$('synm').textContent=MSG[m]??MSG.falha;$('synm').hidden=!$('synm').textContent;$('synm').classList.toggle('er',ERROS.includes(m)||!(m in MSG))}
+  else{$('synr').hidden=m!=='falha';$('syns').hidden=false;$('synt').textContent=m==='falha'?'Sem sincronizar agora. As mudanças ficam guardadas neste aparelho.':'Sincronizado: '+conta}}
+async function apiConta(body){try{const r=await fetch('/api/conta',{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});const j=await r.json().catch(()=>({erro:'falha'}));j.st=r.status;return j}catch(e){return{erro:'falha',st:0}}}
 /* só o administrador recebe a lista de contas */
 function contasUI(l){const q=$('synq');q.hidden=!l;if(!l){$('contas').hidden=true;return}const n=l.filter(x=>!x.aprovado).length;q.textContent=n?'Contas ('+n+' para aprovar)':'Contas';
   $('contas').innerHTML=l.map(x=>`<div><span>${esc(x.email)}${x.admin?' · administrador':x.aprovado?'':' · aguardando'}</span>${x.admin?'':(x.aprovado?'':`<button type="button" data-ac="aprovar" data-e="${esc(x.email)}">Aprovar</button>`)+`<button type="button" data-ac="remover" data-e="${esc(x.email)}">${x.aprovado?'Remover':'Recusar'}</button>`}</div>`).join('')}
 async function iniSync(){
   if(!location.protocol.startsWith('http'))return;
-  if(conta){if(await sync())contasUI((await apiConta()).contas);return}
-  const j=await apiConta();if(j.st===200)synUI(j.vazio?'primeira':ant?'expirou':'pede')}
+  if(conta){synUI('ok');if(await sync())contasUI((await apiConta()).contas);return}
+  document.body.classList.add('fora');const j=await apiConta();
+  /* endereço sem servidor de contas (iniciar.py, Netlify): a página funciona só neste navegador */
+  if([404,405,501,503].includes(j.st)){document.body.classList.remove('fora');return}
+  if(j.st===200&&j.email){conta=j.email;lsS('leads-conta',conta);synUI('ok');if(await sync())contasUI(j.contas);return}
+  if(lsG('leads-ja'))setModo('entrar');
+  synUI(j.st!==200?'falha':j.vazio?'primeira':ant?'expirou':'pede')}
 async function entra(acao){
   const email=$('syne').value.trim().toLowerCase(),senha=$('synp').value;if(!email||!senha){synUI('dados');return}
   $('synb').disabled=$('sync').disabled=true;const j=await apiConta({acao,email,senha});$('synb').disabled=$('sync').disabled=false;
   if(j.erro){synUI(j.erro);return}
-  $('synp').value='';conta=j.email;
+  $('synp').value='';conta=j.email;lsS('leads-ja','1');synUI('ok');
   /* primeiro acesso neste aparelho: o que já estava aqui entra no banco */
   if(ant!==conta){pend=vazia();pend.exp=new Set(exp);pend.vis=new Set(vis);pend.novo=new Set(Object.keys(store))}
   ant='';revM=revL='0';lsS('leads-ant',null);lsS('leads-conta',conta);savePend();
@@ -597,13 +619,14 @@ $('impexp').addEventListener('click',()=>$('fexp').click());
 $('fexp').addEventListener('change',async e=>{let n=0;const ad=[];for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);ad.push(c);n++}}}e.target.value='';saveExp();fila('exp',ad);hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
 $('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=conta?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
 $('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent=conta?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
-$('syn').addEventListener('submit',e=>{e.preventDefault();if(!conta)entra('entrar')});
-$('sync').addEventListener('click',()=>entra('criar'));
+$('syn').addEventListener('submit',e=>e.preventDefault());
+$('synf').addEventListener('submit',e=>{e.preventDefault();if(!conta)entra(modo)});
+$('sync').addEventListener('click',()=>{setModo(modo==='criar'?'entrar':'criar');synUI('pede')});
 $('synr').addEventListener('click',()=>sync());
 $('synq').addEventListener('click',async()=>{const c=$('contas');c.hidden=!c.hidden;if(!c.hidden)contasUI((await apiConta()).contas)});
 $('contas').addEventListener('click',async e=>{const b=e.target.closest('[data-ac]');if(!b)return;if(b.dataset.ac==='remover'&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Clique de novo';return}b.disabled=true;const j=await apiConta({acao:b.dataset.ac,email:b.dataset.e});if(j.contas)contasUI(j.contas);else{b.disabled=false;toast('Não deu certo. Tente de novo.')}});
 $('syns').addEventListener('click',async()=>{if(!await sync()||temPend(pend)){toast('Ainda há mudanças para enviar. Tente sair de novo quando a conexão voltar.');return}
-  await apiConta({acao:'sair'});conta='';for(const k of['leads-conta','leads-pend'])lsS(k,null);exp=new Set();vis=new Set();hid=new Set();visA=new Set();store={};saveExp();saveVis();save();synUI('pede');renderL();if(raw.length)render();toast('Você saiu. Os dados continuam no banco.')});
+  await apiConta({acao:'sair'});conta='';for(const k of['leads-conta','leads-pend'])lsS(k,null);exp=new Set();vis=new Set();hid=new Set();visA=new Set();store={};saveExp();saveVis();save();synUI('saiu');renderL();if(raw.length)render()});
 document.addEventListener('visibilitychange',()=>{if(conta)sync()});
 for(const t of['t-busca','t-lista'])$(t).addEventListener('click',()=>{for(const [a,b] of[['t-busca','v-busca'],['t-lista','v-lista']]){$(a).setAttribute('aria-selected',a===t);$(b).hidden=a!==t}if(t==='t-lista'){anim=new Set();renderL()}});
 $('goone').addEventListener('click',async()=>{const c=dig($('one').value);if(c.length!==14){toast('Digite os 14 números do CNPJ');return}try{const r=await get(MR+c);r?open(r):toast('CNPJ não encontrado')}catch(e){if(e.message!=='rede')toast('Erro ao consultar: '+e.message)}});
