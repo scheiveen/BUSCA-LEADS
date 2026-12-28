@@ -1,4 +1,4 @@
-// Sincroniza entre aparelhos: empresas exportadas, já vistas e a "Minha lista".
+// Sincroniza entre aparelhos: empresas exportadas, já vistas e as listas por CNAE.
 // Só responde a quem entrou com uma conta aprovada (ver conta.js).
 const { banco, transacao, preparar, configurado, usuario } = require('./_comum');
 
@@ -17,6 +17,8 @@ async function gravar(b) {
   await transacao(async (c) => {
     if (b.zerarExp) await c.query("update leads_empresas set exportada_em = null, rev = nextval('leads_rev') where exportada_em is not null");
     if (b.zerarLista) await c.query("update leads_empresas set lista = null, lista_rev = nextval('leads_rev') where lista is not null");
+    const tira = cnpjs(b.tira);
+    if (tira.length) await c.query("update leads_empresas set lista = null, lista_rev = nextval('leads_rev') where cnpj = any($1::text[]) and lista is not null", [tira]);
     for (const [campo, l] of [['vista_em', cnpjs(b.vis)], ['exportada_em', cnpjs(b.exp)]]) {
       if (l.length) await c.query(`
         insert into leads_empresas (cnpj, ${campo}) select x, now() from unnest($1::text[]) x
