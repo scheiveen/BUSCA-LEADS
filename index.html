@@ -46,6 +46,9 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
 .tabs{display:flex;gap:6px;background:#ffffff26;padding:5px;border-radius:14px;animation:up .7s .24s both}
 .tabs button{background:none;min-height:40px;padding:0 16px;color:#fff}
 .tabs button[aria-selected=true]{background:#fff;color:var(--or)}
+.syn{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:14px;font-weight:500}
+.syn input{width:200px;min-height:40px;padding:6px 12px;color:var(--ink)}
+.syn button{min-height:40px;padding:0 14px;background:#fff;color:#B23C00;font-size:14px}
 #net{display:none;background:var(--oi);color:#FFD9BD;padding:12px 0;font-size:15px}
 #net code{background:#fff2;padding:1px 6px;border-radius:5px}
 
@@ -60,6 +63,7 @@ label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-botto
     <button role="tab" id="t-busca" aria-selected="true">Buscar</button>
     <button role="tab" id="t-lista" aria-selected="false">Minha lista <span id="nlista"></span></button>
   </div>
+  <form class="syn" id="syn" hidden><span id="synt" role="status"></span><input id="synp" type="password" aria-label="Senha de acesso" placeholder="Senha de acesso" autocomplete="current-password"><button id="synb" type="submit">Conectar</button><button id="syns" type="button" hidden>Sair</button></form>
 </div></header>
 <div id="net"><div class="wrap" id="netmsg"></div></div>
 
@@ -119,7 +123,8 @@ details summary::-webkit-details-marker{display:none}
     <label class="chk"><input type="checkbox" id="ccel">Com celular (WhatsApp)</label>
     <label class="chk"><input type="checkbox" id="cmat">Só matriz</label>
     <label class="chk"><input type="checkbox" id="cexp" checked>Ocultar empresas já exportadas</label>
-    <p class="hint" style="margin:4px 0 8px"><span id="nexp"></span> Vale para CSV baixado e tabela copiada neste navegador.</p>
+    <label class="chk"><input type="checkbox" id="cvis">Ocultar empresas já vistas em outras buscas</label>
+    <p class="hint" style="margin:4px 0 8px"><span id="nexp"></span> Vale para CSV baixado e tabela copiada<span id="expw"> neste navegador</span>.</p>
     <div class="acts" style="margin-bottom:10px"><button class="sec" type="button" id="impexp" style="min-height:40px;font-size:14px">Importar CSV já exportado</button><button class="sec" type="button" id="clrexp" style="min-height:40px;font-size:14px">Zerar exportadas</button><input type="file" id="fexp" accept=".csv,text/csv,text/plain" multiple hidden></div>
     <div><label for="q">Palavra no nome</label><input id="q" placeholder="Ex.: pizzaria"></div>
   </fieldset>
@@ -262,7 +267,64 @@ let exp=new Set();try{exp=new Set(JSON.parse(localStorage.getItem('leads-exp')||
 let hid=new Set(exp);
 const updExp=()=>{const n=exp.size;$('nexp').textContent=n?n.toLocaleString('pt-BR')+(n===1?' empresa já exportada.':' empresas já exportadas.'):'Nenhuma empresa exportada ainda.';$('clrexp').hidden=!n};
 const saveExp=()=>{try{localStorage.setItem('leads-exp',JSON.stringify([...exp]))}catch(e){}updExp()};
-const markExp=l=>{for(const r of l)exp.add(dig(r.cnpj));saveExp()};
+const markExp=l=>{const cs=l.map(r=>dig(r.cnpj)).filter(c=>!exp.has(c));for(const c of cs)exp.add(c);saveExp();fila('exp',cs)};
+/* empresas já vistas: apareceram em alguma busca */
+let vis=new Set();try{vis=new Set(JSON.parse(localStorage.getItem('leads-vis')||'[]'))}catch(e){}
+let visA=new Set(vis);
+const saveVis=()=>{try{localStorage.setItem('leads-vis',JSON.stringify([...vis]))}catch(e){}};
+const markVis=l=>{const cs=l.map(r=>dig(r.cnpj)).filter(c=>!vis.has(c));if(!cs.length)return;for(const c of cs)vis.add(c);saveVis();fila('vis',cs)};
+
+/* ---------- sincronização entre aparelhos (/api/sync) ---------- */
+const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+let senha=lsG('leads-senha')||'',revM='0',revL='0',sinc=null,envT=0;
+const vazia=()=>({zerarExp:false,zerarLista:false,exp:new Set(),vis:new Set(),lista:new Set(),novo:new Set()});
+const TIPOS=['exp','vis','lista','novo'];
+let pend=vazia(),voo=null;
+try{const j=JSON.parse(lsG('leads-pend')||'{}');pend.zerarExp=!!j.zerarExp;pend.zerarLista=!!j.zerarLista;for(const k of TIPOS)pend[k]=new Set(j[k]||[])}catch(e){}
+/* junta o que estava sendo enviado com o que mudou depois; zerar descarta o que veio antes */
+const junta=(a,b)=>{const o=vazia();o.zerarExp=a.zerarExp||b.zerarExp;o.zerarLista=a.zerarLista||b.zerarLista;for(const k of TIPOS){const corta=k==='exp'?b.zerarExp:k==='vis'?false:b.zerarLista;o[k]=new Set([...(corta?[]:a[k]),...b[k]])}return o};
+const savePend=()=>{const t=voo?junta(voo,pend):pend,o={zerarExp:t.zerarExp,zerarLista:t.zerarLista};for(const k of TIPOS)o[k]=[...t[k]];lsS('leads-pend',JSON.stringify(o))};
+const temPend=p=>p.zerarExp||p.zerarLista||TIPOS.some(k=>p[k].size);
+const agenda=()=>{clearTimeout(envT);envT=setTimeout(sync,800)};
+function fila(k,cs){if(!senha||!cs.length)return;for(const c of cs)pend[k].add(c);savePend();agenda()}
+function filaZera(k){if(!senha)return;if(k==='exp'){pend.zerarExp=true;pend.exp.clear()}else{pend.zerarLista=true;pend.lista.clear();pend.novo.clear()}savePend();agenda()}
+async function api(q,body){
+  const r=await fetch('/api/sync'+q,{method:body?'POST':'GET',headers:{'x-senha':encodeURIComponent(senha),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
+  if(!r.ok)throw Object.assign(new Error('sync'),{st:r.status});return r.json()}
+async function envia(){
+  if(!temPend(pend))return;
+  voo=pend;pend=vazia();
+  try{
+    if(voo.zerarExp||voo.zerarLista)await api('',{zerarExp:voo.zerarExp,zerarLista:voo.zerarLista});
+    for(const k of['exp','vis']){const l=[...voo[k]];for(let i=0;i<l.length;i+=20000)await api('',{[k]:l.slice(i,i+20000)})}
+    for(const k of['lista','novo']){const l=[...voo[k]].filter(c=>store[c]);for(let i=0;i<l.length;i+=100)await api('',{[k]:Object.fromEntries(l.slice(i,i+100).filter(c=>store[c]).map(c=>[c,store[c]]))})}
+  }catch(e){pend=junta(voo,pend);throw e}finally{voo=null;savePend()}}
+async function recebe(){
+  let j,mE=false,mV=false,mL=false;
+  do{j=await api('?tipo=marcas&desde='+revM);
+    for(const [c,v,e] of j.itens){if(v&&!vis.has(c)){vis.add(c);mV=true}
+      if(pend.zerarExp||pend.exp.has(c))continue;
+      if(e&&!exp.has(c)){exp.add(c);mE=true}else if(!e&&exp.delete(c)){hid.delete(c);mE=true}}
+    revM=j.rev}while(j.mais);
+  do{j=await api('?tipo=lista&desde='+revL);
+    for(const [c,it] of j.itens){if(pend.zerarLista||pend.lista.has(c)||pend.novo.has(c))continue;
+      if(it)store[c]=it;else delete store[c];mL=true}
+    revL=j.rev}while(j.mais);
+  if(mE)saveExp();if(mV)saveVis();if(mL){save();if(!drR&&!$('v-lista').hidden)renderL()}}
+function sync(){
+  if(!senha)return Promise.resolve(false);
+  if(sinc)return sinc;
+  sinc=(async()=>{try{await envia();await recebe();synUI('ok');return true}
+    catch(e){if(e.st===401){senha='';lsS('leads-senha',null);synUI('errada')}else synUI(e.st===429?'muitas':'falha');return false}
+    finally{sinc=null;if(senha&&temPend(pend))agenda()}})();
+  return sinc}
+function synUI(m){
+  $('syn').hidden=false;$('synp').hidden=!!senha;$('synb').hidden=!!senha&&m==='ok';$('synb').textContent=senha?'Tentar de novo':'Conectar';$('syns').hidden=!senha;$('expw').textContent=senha?' em qualquer aparelho conectado':' neste navegador';
+  $('synt').textContent={ok:'Sincronizado entre aparelhos',pede:'Conecte para usar a mesma lista em todos os aparelhos:',errada:'Senha incorreta.',muitas:'Muitas tentativas. Espere 15 minutos.',falha:'Sem sincronizar agora. As mudanças ficam guardadas neste aparelho.'}[m]}
+async function iniSync(){
+  if(!location.protocol.startsWith('http'))return;
+  if(senha){await sync();return}
+  try{const r=await fetch('/api/sync');if(r.status===401)synUI('pede')}catch(e){}}
 const nHid=()=>$('cexp').checked?raw.filter(r=>hid.has(dig(r.cnpj))).length:0;
 const save=()=>{try{localStorage.setItem('leads-rf',JSON.stringify(store))}catch(e){}updN()};
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)};
@@ -297,6 +359,7 @@ function score(r){const t=tels(r);let s=0;if(t.length)s+=30;if(t.some(isCel))s+=
 
 /* ---------- filtros locais ---------- */
 function pass(r){
+  if($('cvis').checked&&visA.has(dig(r.cnpj)))return false;
   if($('cexp').checked&&hid.has(dig(r.cnpj)))return false;
   const s=$('sit').value;if(s&&sit(r)!==s)return false;
   const p=$('porte').value,pr=porte(r);
@@ -362,7 +425,9 @@ async function run(more){
   if(!mc&&!cc){toast('Escolha uma cidade ou uma atividade.');return}
   const qs=mc?new URLSearchParams({municipio:mc}):new URLSearchParams({uf});if(cc)qs.set($('csec').checked?'cnae':'cnae_fiscal',cc);qs.set('limit','1000');
   const key=qs.toString();
-  if(!more||key!==lastQ){hid=new Set(exp);raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
+  if(!more||key!==lastQ){
+    if(senha){setBusy(true);$('st').textContent='Conferindo o que já foi exportado…';await Promise.race([sync(),sleep(8000)])}
+    hid=new Set(exp);visA=new Set(vis);raw=[];seen=new Set();cursor=null;lastQ=key;anim=new Set();$('pb').style.width='0'}
   else if(!cursor)return;
   setBusy(true);abort=false;$('more').hidden=true;
   if(!shown().length)skeleton();
@@ -379,7 +444,7 @@ async function run(more){
     const n=shown().length;
     $('st').innerHTML=`<b>${n.toLocaleString('pt-BR')}</b> leads de <b>${anal.toLocaleString('pt-BR')}</b> empresas analisadas${nHid()?' · <b>'+nHid().toLocaleString('pt-BR')+'</b> já exportadas ocultas':''}${cursor?' · há mais para buscar':' · fim da base para esse filtro'}`;
   }catch(e){if(e.message!=='rede')$('st').textContent='A busca parou: '+(e.message==='limite'?'a base da Receita continua ocupada. Clique em Buscar leads de novo daqui a alguns minutos.':(e.message==='parado'?'você parou.':'erro '+e.message+'. Tente escolher uma cidade.'))}
-  setBusy(false);$('more').hidden=!cursor;$('pb').style.width='100%';render()}
+  setBusy(false);$('more').hidden=!cursor;$('pb').style.width='100%';render();markVis(cur)}
 function skeleton(){$('out').innerHTML=`<div class="card"><table>${thead}<tbody>${Array.from({length:7},(_,i)=>`<tr class="sk in" style="--d:${i}"><td><div style="width:70%"></div><div style="width:45%"></div></td><td><div style="width:80%"></div><div style="width:50%"></div></td><td><div style="width:60%"></div></td><td><div style="width:55%"></div></td><td><div style="width:40%"></div></td></tr>`).join('')}</tbody></table></div>`}
 
 /* ---------- tabela ---------- */
@@ -390,7 +455,7 @@ function rowHtml(r,i,list){const t=tels(r),c=dig(r.cnpj),s=store[c],sc=score(r);
   <td>${esc(cap(r.cnae_fiscal_descricao))}<div class="sub">${esc(cap(r.municipio))}/${esc(r.uf)}${r.bairro?' · '+esc(cap(r.bairro)):''}</div></td>
   <td>${t.map(x=>esc(fTel(x))).join('<br>')}${t.filter(isCel).slice(0,1).map(x=>`<br><a class="wa" href="https://wa.me/55${x}" target="_blank" rel="noopener">WhatsApp</a>`).join('')}${mail(r)?'<div class="sub">'+esc(mail(r))+'</div>':''}</td>
   <td>${esc(fData(r.data_inicio_atividade))}<div class="sub">${esc(cap(porte(r)))}</div></td>
-  <td><div class="sc">${sc}<i><i style="width:${sc}%"></i></i></div>${s?`<span class="pill on">${esc(STS.find(x=>x[0]===s.s)?.[1]||'Salvo')}</span>`:''}</td></tr>`}
+  <td><div class="sc">${sc}<i><i style="width:${sc}%"></i></i></div>${visA.has(c)&&list==='b'?'<span class="pill">Já vista</span>':''}${s?`<span class="pill on">${esc(STS.find(x=>x[0]===s.s)?.[1]||'Salvo')}</span>`:''}</td></tr>`}
 const thead='<thead><tr><th>Empresa</th><th>Atividade e local</th><th>Contato</th><th>Abertura</th><th>Pontos</th></tr></thead>';
 let cur=[];
 function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hidden=false;
@@ -405,7 +470,7 @@ function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
 let curL=[];
 function renderL(){const f=$('fst').value;const l=Object.values(store).filter(x=>!f||x.s===f).sort((a,b)=>(b.t||0)-(a.t||0));curL=l;
-  $('out2').innerHTML=l.length?`<div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i,'l')).join('')}</tbody></table></div>`:'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador.</div>'}
+  $('out2').innerHTML=l.length?`<div class="card scroll"><table class="stack">${thead}<tbody>${l.map((x,i)=>rowHtml(x.r,i,'l')).join('')}</tbody></table></div>`:'<div class="empty"><div class="dot"></div><h3>Sua lista está vazia</h3>Abra uma empresa na busca e marque um status para guardá-la aqui. A lista fica salva neste navegador e, se você conectar com a senha, em todos os aparelhos.</div>'}
 function updN(){const n=Object.keys(store).length;$('nlista').textContent=n?'('+n+')':''}
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
@@ -442,7 +507,7 @@ function open(r){drR=r;const c=dig(r.cnpj),t=tels(r),s=store[c]||{},q=encodeURIC
   $('dr').querySelector('article').scrollTop=0;
   $('dr').classList.add('open');$('dr').setAttribute('aria-hidden','false');setTimeout(()=>$('drx').focus(),50)}
 function close(){$('dr').classList.remove('open');$('dr').setAttribute('aria-hidden','true');drR=null;render();renderL()}
-function setSt(r,k,n){const c=dig(r.cnpj);const o=store[c]||{r:slim(r),t:Date.now()};if(k!==undefined)o.s=k;if(n!==undefined)o.n=n;o.s=o.s||'novo';store[c]=o;save()}
+function setSt(r,k,n){const c=dig(r.cnpj);const o=store[c]||{r:slim(r),t:Date.now()};if(k!==undefined)o.s=k;if(n!==undefined)o.n=n;o.s=o.s||'novo';store[c]=o;save();fila('lista',[c])}
 const slim=r=>{const o={};for(const k of['cnpj','razao_social','nome_fantasia','cnae_fiscal','cnae_fiscal_descricao','municipio','uf','bairro','logradouro','descricao_tipo_de_logradouro','numero','complemento','cep','ddd_telefone_1','ddd_telefone_2','email','data_inicio_atividade','porte','opcao_pelo_mei','opcao_pelo_simples','capital_social','descricao_situacao_cadastral','identificador_matriz_filial','natureza_juridica','qsa','cnaes_secundarios'])o[k]=r[k];return o};
 
 /* ---------- exportação ---------- */
@@ -453,13 +518,13 @@ const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 
 /* ---------- eventos ---------- */
 $('uf').innerHTML=UFS.map(u=>`<option${u==='SP'?' selected':''}>${u}</option>`).join('');
-loadMun();loadCnae();updN();updExp();check();
+loadMun();loadCnae();updN();updExp();check();iniSync();
 $('uf').addEventListener('change',loadMun);
 $('f').addEventListener('submit',e=>{e.preventDefault();run(false)});
 $('more').addEventListener('click',()=>run(true));
 $('stop').addEventListener('click',()=>{abort=true});
 function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('porte').value)a.push('porte filtrado');if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
-for(const id of['sit','porte','ctel','ccel','cmat','cexp','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
+for(const id of['sit','porte','ctel','ccel','cmat','cexp','cvis','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
 $('out2').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr)open(curL[+tr.dataset.i].r)});
 $('drc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&&drR){setSt(drR,b.dataset.s);for(const x of document.querySelectorAll('[data-s]'))x.setAttribute('aria-pressed',x===b);toast('Salvo na lista: '+b.textContent)}
@@ -469,14 +534,23 @@ $('drx').addEventListener('click',close);$('drbg').addEventListener('click',clos
 addEventListener('keydown',e=>{if(e.key==='Escape'&&drR)close()});
 $('csv').addEventListener('click',()=>{dl(cur,'leads-'+stamp()+'.csv');markExp(cur)});
 $('copy').addEventListener('click',()=>navigator.clipboard.writeText(table(cur,'\t')).then(()=>{markExp(cur);toast('Tabela copiada: cole no Excel ou Sheets')},()=>toast('Não deu para copiar')));
-$('savall').addEventListener('click',()=>{let n=0;for(const r of cur){if(!store[dig(r.cnpj)]){store[dig(r.cnpj)]={r:slim(r),s:'novo',t:Date.now()};n++}}save();render();toast(n+' leads adicionados à lista')});
+$('savall').addEventListener('click',()=>{let n=0;const ad=[];for(const r of cur){const c=dig(r.cnpj);if(!store[c]){store[c]={r:slim(r),s:'novo',t:Date.now()};ad.push(c);n++}}save();fila('novo',ad);render();toast(n+' leads adicionados à lista')});
 $('fst').innerHTML+=STS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
 $('fst').addEventListener('change',()=>{anim=new Set();renderL()});
 $('csv2').addEventListener('click',()=>{const l=Object.values(store).map(x=>x.r);dl(l,'minha-lista-'+stamp()+'.csv');markExp(l)});
 $('impexp').addEventListener('click',()=>$('fexp').click());
-$('fexp').addEventListener('change',async e=>{let n=0;for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);n++}}}e.target.value='';saveExp();hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
-$('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent='Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
-$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent='Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
+$('fexp').addEventListener('change',async e=>{let n=0;const ad=[];for(const f of e.target.files){const t=await f.text();for(const m of t.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|(?<!\d)\d{14}(?!\d)/g)||[]){const c=dig(m);if(!exp.has(c)){exp.add(c);ad.push(c);n++}}}e.target.value='';saveExp();fila('exp',ad);hid=new Set(exp);if(raw.length)render();toast(n?n.toLocaleString('pt-BR')+' empresas marcadas como já exportadas':'Nenhum CNPJ novo nesse arquivo')});
+$('clrexp').addEventListener('click',function(){if(this.dataset.ok){exp=new Set();hid=new Set();saveExp();filaZera('exp');delete this.dataset.ok;this.textContent='Zerar exportadas';if(raw.length)render();toast('Exportadas zeradas: todas voltam a aparecer')}else{this.dataset.ok=1;this.textContent=senha?'Zerar em todos os aparelhos?':'Clique de novo para zerar';setTimeout(()=>{delete this.dataset.ok;this.textContent='Zerar exportadas'},4000)}});
+$('clr').addEventListener('click',function(){if(this.dataset.ok){store={};save();filaZera('lista');renderL();this.textContent='Limpar lista';delete this.dataset.ok;toast('Lista apagada')}else{this.dataset.ok=1;this.textContent=senha?'Apagar em todos os aparelhos?':'Clique de novo para apagar tudo';setTimeout(()=>{delete this.dataset.ok;this.textContent='Limpar lista'},4000)}});
+$('syn').addEventListener('submit',async e=>{e.preventDefault();if(senha){sync();return}const v=$('synp').value;if(!v)return;$('synb').disabled=true;senha=v;
+  /* primeiro acesso: o que já estava neste aparelho entra no banco */
+  pend=vazia();pend.exp=new Set(exp);pend.vis=new Set(vis);pend.novo=new Set(Object.keys(store));revM=revL='0';
+  const ok=await sync();$('synb').disabled=false;$('synp').value='';
+  if(senha){lsS('leads-senha',senha);savePend()}else{pend=vazia();lsS('leads-pend',null)}
+  if(ok){toast('Conectado: lista e exportadas sincronizadas');renderL()}});
+$('syns').addEventListener('click',async()=>{if(!await sync()||temPend(pend)){toast('Ainda há mudanças para enviar. Tente sair de novo quando a conexão voltar.');return}
+  senha='';for(const k of['leads-senha','leads-pend'])lsS(k,null);exp=new Set();vis=new Set();hid=new Set();visA=new Set();store={};saveExp();saveVis();save();synUI('pede');renderL();if(raw.length)render();toast('Você saiu. Os dados continuam no banco.')});
+document.addEventListener('visibilitychange',()=>{if(senha)sync()});
 for(const t of['t-busca','t-lista'])$(t).addEventListener('click',()=>{for(const [a,b] of[['t-busca','v-busca'],['t-lista','v-lista']]){$(a).setAttribute('aria-selected',a===t);$(b).hidden=a!==t}if(t==='t-lista'){anim=new Set();renderL()}});
 $('goone').addEventListener('click',async()=>{const c=dig($('one').value);if(c.length!==14){toast('Digite os 14 números do CNPJ');return}try{const r=await get(MR+c);r?open(r):toast('CNPJ não encontrado')}catch(e){if(e.message!=='rede')toast('Erro ao consultar: '+e.message)}});
 }
