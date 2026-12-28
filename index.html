@@ -88,6 +88,10 @@ aside form{display:grid;gap:14px;position:sticky;top:16px;max-height:calc(100vh 
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 fieldset{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;display:grid;gap:10px}
 legend{font-family:Montserrat;font-weight:700;font-size:14px;padding:0 6px}
+.tg{display:inline-block;font-size:12px;font-weight:600;border-radius:7px;padding:1px 7px;background:var(--pan2);color:var(--mut)}
+.tg.t3{background:light-dark(#DDF5E4,#143D24);color:light-dark(#14612F,#9BE5B4)}
+.tg.t0{background:light-dark(#FBE3E0,#4A1F1A);color:light-dark(#96281B,#FFB9AF)}
+.dcs{font-size:13.5px;margin-top:3px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips:not(:empty){margin-top:8px}
 .chips button{min-height:34px;padding:4px 10px;border-radius:10px;background:var(--pan2);color:var(--ink);font-size:13.5px;line-height:1.3;text-align:left;max-width:100%}
@@ -153,6 +157,8 @@ details summary::-webkit-details-marker{display:none}
     </div>
     <label class="chk"><input type="checkbox" id="ctel" checked>Com telefone</label>
     <label class="chk"><input type="checkbox" id="ccel">Com celular (WhatsApp)</label>
+    <label class="chk"><input type="checkbox" id="cdec">Só com provável número do decisor</label>
+    <label class="chk"><input type="checkbox" id="ccon">Ocultar se só tiver número de contador ou geral</label>
     <label class="chk"><input type="checkbox" id="cmat">Só matriz</label>
     <label class="chk"><input type="checkbox" id="cexp" checked>Ocultar empresas já exportadas</label>
     <label class="chk"><input type="checkbox" id="cvis" checked>Ocultar empresas já listadas em outras buscas</label>
@@ -419,7 +425,35 @@ const matriz=r=>r.identificador_matriz_filial==1||/MATRIZ/i.test(r.descricao_ide
 const nome=r=>r.nome_fantasia&&r.nome_fantasia.trim()?r.nome_fantasia:r.razao_social;
 const idade=r=>{const d=Date.parse(r.data_inicio_atividade);return isNaN(d)?0:(Date.now()-d)/31557600000};
 const end=r=>[[r.descricao_tipo_de_logradouro,r.logradouro].filter(Boolean).join(' '),r.numero,r.complemento,r.bairro].filter(x=>x&&String(x).trim()).join(', ');
-function score(r){const t=tels(r);let s=0;if(t.length)s+=30;if(t.some(isCel))s+=20;if(matriz(r))s+=10;const a=idade(r);s+=a>=5?20:a>=2?13:a>=1?6:0;const c=+r.capital_social||0;s+=c>=500000?20:c>=100000?13:c>=20000?6:0;return Math.min(100,s)}
+/* ---------- decisor ---------- */
+const hsh=t=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)};
+/* quem manda, pelo quadro de sócios: sócio-administrador, presidente, diretor, administrador, sócio */
+const peso=q=>/menor|incapaz|conselheiro|contador/i.test(q)?0:/titular|empres[aá]ri|s[oó]cio.administrador/i.test(q)?6:/presidente/i.test(q)?5:/diretor/i.test(q)?4:/administrador/i.test(q)?3:/s[oó]cio/i.test(q)?2:1;
+function decisor(r){
+  const l=(r.qsa||[]).filter(p=>p.identificador_de_socio!==1&&p.nome_socio).map(p=>({nome:p.nome_socio,cargo:p.qualificacao_socio||'Sócio',w:peso(p.qualificacao_socio||'')})).filter(p=>p.w).sort((a,b)=>b.w-a.w);
+  if(l.length)return l[0];
+  const rep=(r.qsa||[]).find(p=>p.nome_representante_legal&&!/^\W*$/.test(p.nome_representante_legal));
+  if(rep)return{nome:rep.nome_representante_legal,cargo:'Representante legal',w:3};
+  return/individual/i.test(r.natureza_juridica||'')?{nome:String(r.razao_social||'').replace(/[\d.\/-]+/g,' ').trim(),cargo:'Titular',w:6}:null}
+/* número que aparece em 3 ou mais empresas de donos diferentes: contador, central ou grupo */
+const telDonos=new Map();let telComum=new Set(),telEnv=new Set();
+const donoDe=r=>{const d=decisor(r);return hsh(d?norm(d.nome):dig(r.cnpj).slice(0,8))};
+const anotaTel=r=>{const d=donoDe(r);for(const t of tels(r)){let s=telDonos.get(t);if(!s)telDonos.set(t,s=new Set());s.add(d)}};
+const comum=(t,r)=>!/^69206/.test(dig(r.cnae_fiscal))&&(telComum.has(t)||(telDonos.get(t)?.size||0)>=3||(r.tel_comum||[]).includes(t));
+/* 3 provável decisor · 2 celular da empresa · 1 fixo · 0 contador ou geral */
+const nivel=(t,r)=>comum(t,r)?0:!isCel(t)?1:(r.qsa||[]).length<=2&&porte(r)!=='GRANDE (ESTIMADO)'?3:2;
+const NIVEL=['Contador ou geral','Fixo da empresa','Celular da empresa','Provável decisor'];
+const telsO=r=>tels(r).map(t=>({t,n:nivel(t,r)})).sort((a,b)=>b.n-a.n);
+const melhor=r=>telsO(r)[0]?.n??-1;
+const nomeC=n=>cap(n).split(' ').filter(Boolean);
+const zap=(r,t)=>{const d=decisor(r),n=d&&nomeC(d.nome);return'https://wa.me/55'+t+'?text='+encodeURIComponent(n?`Olá! Falo com ${n.length>1?n[0]+' '+n[n.length-1]:n[0]}, da ${cap(nome(r))}?`:`Olá! Falo com o responsável pela ${cap(nome(r))}?`)};
+/* a memória no banco junta o que todas as buscas da equipe já viram */
+async function confereTel(l){
+  if(!conta)return;const ps=[];
+  for(const r of l){const d=donoDe(r);for(const t of tels(r)){const k=t+d;if(!telEnv.has(k)){telEnv.add(k);ps.push([t,d])}}}
+  for(let i=0;i<ps.length;i+=15000){const p=ps.slice(i,i+15000);try{const x=await fetch('/api/telefones',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pares:p}),signal:AbortSignal.timeout(8000)});if(!x.ok)throw 0;for(const t of(await x.json()).comuns)telComum.add(t)}catch(e){for(const [t,d] of p)telEnv.delete(t+d);return}}}
+/* quem pode decidir vem antes: o tipo de número vale quase metade dos pontos */
+function score(r){const m=melhor(r);let s=m<0?0:[5,20,30,45][m];const d=decisor(r);if(d)s+=d.w>=3?15:8;if(matriz(r))s+=10;const a=idade(r);s+=a>=5?15:a>=2?10:a>=1?5:0;const c=+r.capital_social||0;s+=c>=500000?15:c>=100000?10:c>=20000?5:0;return Math.min(100,s)}
 
 /* ---------- filtros locais ---------- */
 const jaExp=r=>$('cexp').checked&&hid.has(dig(r.cnpj));
@@ -430,6 +464,7 @@ function filtra(r){
   const p=portes();if(p.length&&!p.includes(porte(r)))return false;
   const t=tels(r);if($('ctel').checked&&!t.length)return false;if($('ccel').checked&&!t.some(isCel))return false;
   if($('cmat').checked&&!matriz(r))return false;
+  if($('cdec').checked&&melhor(r)!==3)return false;if($('ccon').checked&&melhor(r)===0)return false;
   const d=$('desde').value;if(d&&!(String(r.data_inicio_atividade||'')>=d))return false;
   const c=+$('cap').value||0;if(c&&(+r.capital_social||0)<c)return false;
   const q=$('q').value.trim().toLowerCase();if(q&&!((r.razao_social||'')+' '+(r.nome_fantasia||'')).toLowerCase().includes(q))return false;
@@ -514,10 +549,11 @@ async function run(more){
       const u=MR+'?'+lo.q+(lo.cur?'&cursor='+encodeURIComponent(lo.cur):'');
       $('st').innerHTML=`Analisando empresas… <b>${anal.toLocaleString('pt-BR')}</b> vistas até agora`;
       const res=await get(u);const data=res&&Array.isArray(res.data)?res.data:[];
-      for(const r of data){const c=dig(r.cnpj);if(!seen.has(c)){seen.add(c);raw.push(r)}}
+      for(const r of data){const c=dig(r.cnpj);if(!seen.has(c)){seen.add(c);raw.push(r);anotaTel(r)}}
       anal=raw.length;lo.cur=res&&res.cursor?res.cursor:null;lo.fim=!lo.cur;lo.p++;pages++;
       const got=shown().length-start;$('pb').style.width=Math.max(4,Math.min(100,got/meta*100))+'%';render();
       if(!resta()||(got>=meta&&lotes.every(x=>x.p)))break}
+    if(conta){$('st').textContent='Separando números de decisor e de contador…';await confereTel(raw)}
     const n=shown().length;
     $('st').innerHTML=`<b>${n.toLocaleString('pt-BR')}</b> leads de <b>${anal.toLocaleString('pt-BR')}</b> empresas analisadas${nHid()?' · <b>'+nHid().toLocaleString('pt-BR')+'</b> já exportadas ocultas':''}${nVis()?' · <b>'+nVis().toLocaleString('pt-BR')+'</b> já listadas ocultas':''}${resta()?' · há mais para buscar':' · fim da base para esse filtro'}`;
   }catch(e){if(e.message!=='rede')$('st').textContent='A busca parou: '+(e.message==='limite'?'a base da Receita continua ocupada. Clique em Buscar leads de novo daqui a alguns minutos.':(e.message==='parado'?'você parou.':'erro '+e.message+'. Tente escolher uma cidade.'))}
@@ -525,23 +561,23 @@ async function run(more){
 function skeleton(){$('out').innerHTML=`<div class="card"><table>${thead}<tbody>${Array.from({length:7},(_,i)=>`<tr class="sk in" style="--d:${i}"><td><div style="width:70%"></div><div style="width:45%"></div></td><td><div style="width:80%"></div><div style="width:50%"></div></td><td><div style="width:60%"></div></td><td><div style="width:55%"></div></td><td><div style="width:40%"></div></td></tr>`).join('')}</tbody></table></div>`}
 
 /* ---------- tabela ---------- */
-function rowHtml(r,i,list){const t=tels(r),c=dig(r.cnpj),s=store[c],sc=score(r);
+function rowHtml(r,i,list){const to=telsO(r),dc=decisor(r),c=dig(r.cnpj),s=store[c],sc=score(r);
   let cls='',st='';if(!anim.has(list+c)){anim.add(list+c);if(i<80){cls=' class="in"';st=` style="--d:${Math.min(i,30)}"`}}
   return`<tr data-c="${c}" data-i="${i}"${cls}${st}>
-  <td><div class="co"><div class="av">${esc(ini(nome(r)))}</div><div><div class="nm">${esc(cap(nome(r)))}</div><div class="sub">${esc(fCnpj(c))}${r.nome_fantasia&&r.nome_fantasia.trim()?' · '+esc(cap(r.razao_social)):''}</div></div></div></td>
+  <td><div class="co"><div class="av">${esc(ini(nome(r)))}</div><div><div class="nm">${esc(cap(nome(r)))}</div><div class="sub">${esc(fCnpj(c))}${r.nome_fantasia&&r.nome_fantasia.trim()?' · '+esc(cap(r.razao_social)):''}</div>${dc?`<div class="dcs"><b>${esc(cap(dc.nome))}</b> · ${esc(cap(dc.cargo))}</div>`:''}</div></div></td>
   <td>${esc(cap(r.cnae_fiscal_descricao))}<div class="sub">${esc(cap(r.municipio))}/${esc(r.uf)}${r.bairro?' · '+esc(cap(r.bairro)):''}</div></td>
-  <td>${t.map(x=>esc(fTel(x))).join('<br>')}${t.filter(isCel).slice(0,1).map(x=>`<br><a class="wa" href="https://wa.me/55${x}" target="_blank" rel="noopener">WhatsApp</a>`).join('')}${mail(r)?'<div class="sub">'+esc(mail(r))+'</div>':''}</td>
+  <td>${to.map(x=>`<span style="white-space:nowrap">${esc(fTel(x.t))}</span><br><span class="tg t${x.n}">${NIVEL[x.n]}</span>`).join('<br>')}${to.filter(x=>isCel(x.t)).slice(0,1).map(x=>`<br><a class="wa" href="${esc(zap(r,x.t))}" target="_blank" rel="noopener">WhatsApp</a>`).join('')}</td>
   <td>${esc(fData(r.data_inicio_atividade))}<div class="sub">${esc(cap(porte(r)))}</div></td>
   <td><div class="sc">${sc}<i><i style="width:${sc}%"></i></i></div>${visA.has(c)&&list==='b'?'<span class="pill">Já vista</span>':''}${s?`<span class="pill on">${esc(STS.find(x=>x[0]===s.s)?.[1]||'Salvo')}</span>`:''}</td></tr>`}
 const thead='<thead><tr><th>Empresa</th><th>Atividade e local</th><th>Contato</th><th>Abertura</th><th>Pontos</th></tr></thead>';
 let cur=[];
 function insights(l){const el=$('ins');if(!l.length){el.hidden=true;return}el.hidden=false;
-  const n=l.length,pc=x=>Math.round(x/n*100)+'%',cel=l.filter(r=>tels(r).some(isCel)).length,fx=l.filter(r=>tels(r).length&&!tels(r).some(isCel)).length;
-  const ids=l.map(idade).filter(Boolean),med=ids.length?ids.reduce((a,b)=>a+b,0)/ids.length:0,sc=Math.round(l.reduce((a,r)=>a+score(r),0)/n);
+  const n=l.length,pc=x=>Math.round(x/n*100)+'%',cel=l.filter(r=>tels(r).some(isCel)).length,dn=l.filter(r=>melhor(r)===3).length,ct=l.filter(r=>melhor(r)===0).length;
+  const sc=Math.round(l.reduce((a,r)=>a+score(r),0)/n);
   const by=(f)=>{const m={};for(const r of l){const k=f(r);if(k)m[k]=(m[k]||0)+1}return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,5)};
   const bars=(t,arr)=>{const mx=arr[0]?arr[0][1]:1;return`<div class="wide"><h4>${t}</h4>${arr.map(([k,v])=>`<div class="hb"><div><i style="width:${v/mx*100}%"></i><em>${esc(cap(k))}</em></div><s>${v}</s></div>`).join('')||'<span>Sem dados</span>'}</div>`};
   const multi=new Set(l.map(r=>r.municipio)).size>1;
-  el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${fx.toLocaleString('pt-BR')}</b><span>só com telefone fixo (${pc(fx)})</span></div><div><b>${med?med.toFixed(1).replace('.',','):'–'}</b><span>anos de empresa, em média</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
+  el.innerHTML=`<div><b>${cel.toLocaleString('pt-BR')}</b><span>com WhatsApp (${pc(cel)})</span></div><div><b>${dn.toLocaleString('pt-BR')}</b><span>com provável número do decisor (${pc(dn)})</span></div><div><b>${ct.toLocaleString('pt-BR')}</b><span>só com número de contador ou geral (${pc(ct)})</span></div><div><b>${sc}</b><span>pontuação média</span></div>`+bars(multi?'Cidades com mais leads':'Bairros com mais leads',by(r=>multi?r.municipio:r.bairro))+bars('Porte',by(porte))}
 function render(){cur=shown();countTo(cur.length);$('tools').hidden=!cur.length;insights(cur);
   if(!cur.length){if(raw.length&&!busy&&(nHid()||nVis()))$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nova nesta busca</h3>As que passam nos filtros já foram listadas ou exportadas antes. Clique em Buscar mais, mude a busca, ou desmarque as opções de ocultar em Mais filtros.</div>';else if(raw.length&&!busy)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa passou nos filtros</h3>Afrouxe os filtros da esquerda (telefone, celular, porte) ou clique em Buscar mais.</div>';else if(!raw.length&&!busy&&lastQ)$('out').innerHTML='<div class="empty"><div class="dot"></div><h3>Nenhuma empresa nessa busca</h3>Confira a cidade e a atividade, ou marque "Principal ou secundária".</div>';return}
   $('out').innerHTML=`<div class="card scroll"><table class="stack">${thead}<tbody>${cur.slice(0,1500).map((r,i)=>rowHtml(r,i,'b')).join('')}</tbody></table></div>`+(cur.length>1500?'<p class="hint">Mostrando 1.500 na tela; o CSV leva todos.</p>':'')}
@@ -559,21 +595,23 @@ new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:no
 
 /* ---------- ficha ---------- */
 let drR=null;
-function open(r){drR=r;const c=dig(r.cnpj),t=tels(r),s=store[c]||{},q=encodeURIComponent;
+function open(r){drR=r;const c=dig(r.cnpj),to=telsO(r),dc=decisor(r),s=store[c]||{},q=encodeURIComponent;
   const addr=[end(r),cap(r.municipio)+'/'+r.uf,r.cep?'CEP '+String(r.cep).replace(/(\d{5})(\d{3})/,'$1-$2'):''].filter(Boolean).join(' · ');
   const sec=(r.cnaes_secundarios||[]).filter(x=>x&&x.codigo);
   const qsa=r.qsa||[];
   $('drc').innerHTML=`<div class="dh"><div class="av">${esc(ini(nome(r)))}</div><span class="pill">${esc(cap(sit(r))||'Situação não informada')}</span>
   <h2 id="drh">${esc(cap(nome(r)))}</h2><div class="sub">${r.nome_fantasia&&r.nome_fantasia.trim()?esc(cap(r.razao_social))+' · ':''}${esc(fCnpj(c))}</div></div>
   <div class="db">
-  <div class="links">${t.filter(isCel).map(x=>`<a class="w" href="https://wa.me/55${x}" target="_blank" rel="noopener">WhatsApp ${esc(fTel(x))}</a>`).join('')}
-  <a href="https://www.google.com/search?q=${q((nome(r)||'')+' '+(r.municipio||''))}" target="_blank" rel="noopener">Buscar no Google</a>
+  ${dc?`<h3 style="margin-top:0">Decisor provável</h3><p style="margin:4px 0 12px;text-align:center"><b>${esc(cap(dc.nome))}</b> · ${esc(cap(dc.cargo))}</p>`:''}
+  <div class="links">${to.filter(x=>isCel(x.t)).map(x=>`<a class="w" href="${esc(zap(r,x.t))}" target="_blank" rel="noopener">WhatsApp ${esc(fTel(x.t))}</a>`).join('')}
+  ${dc?`<a href="https://www.google.com/search?q=${q('site:linkedin.com/in "'+cap(dc.nome)+'" '+(r.municipio||''))}" target="_blank" rel="noopener">Decisor no LinkedIn</a><a href="https://www.google.com/search?q=${q('"'+cap(dc.nome)+'" '+cap(nome(r)))}" target="_blank" rel="noopener">Decisor no Google</a>`:''}
+  <a href="https://www.google.com/search?q=${q((nome(r)||'')+' '+(r.municipio||''))}" target="_blank" rel="noopener">Empresa no Google</a>
   <a href="https://www.google.com/maps/search/?api=1&query=${q(addr)}" target="_blank" rel="noopener">Ver no mapa</a>
   <button class="sec" id="cpy" type="button" style="min-height:40px;font-size:14px">Copiar dados</button></div>
   <h3>Status na minha lista</h3><div class="stsel">${STS.map(([k,l])=>`<button type="button" data-s="${k}" aria-pressed="${s.s===k}">${l}</button>`).join('')}</div>
   <label for="nota" style="margin-top:12px">Anotações</label><textarea id="nota" rows="3" placeholder="Ex.: falei com o sócio, retornar dia 20">${esc(s.n||'')}</textarea>
   <dl>
-    <dt>Telefones</dt><dd>${t.map(x=>esc(fTel(x))).join('<br>')||'Não informado'}</dd>
+    <dt>Telefones</dt><dd>${to.map(x=>`${esc(fTel(x.t))} <span class="tg t${x.n}">${NIVEL[x.n]}</span>`).join('<br>')||'Não informado'}</dd>
     ${mail(r)?`<dt>E-mail</dt><dd>${esc(mail(r))}</dd>`:''}
     <dt>Endereço</dt><dd>${esc(addr)}</dd>
     <dt>Atividade</dt><dd>${esc(fCnae(r.cnae_fiscal))} · ${esc(cap(r.cnae_fiscal_descricao))}</dd>
@@ -582,7 +620,7 @@ function open(r){drR=r;const c=dig(r.cnpj),t=tels(r),s=store[c]||{},q=encodeURIC
     <dt>Capital social</dt><dd>${esc(fMoney(r.capital_social))||'Não informado'}</dd>
     <dt>Natureza</dt><dd>${esc(r.natureza_juridica||'')}</dd>
     <dt>Tipo</dt><dd>${matriz(r)?'Matriz':'Filial'}</dd>
-    <dt>Pontuação</dt><dd><div class="sc">${score(r)} de 100<i><i style="width:${score(r)}%"></i></i></div><span class="sub">Telefone, celular, matriz, idade e capital</span></dd>
+    <dt>Pontuação</dt><dd><div class="sc">${score(r)} de 100<i><i style="width:${score(r)}%"></i></i></div><span class="sub">Tipo de número, decisor identificado, matriz, idade e capital</span></dd>
   </dl>
   ${qsa.length?`<h3>Sócios e administradores</h3><ul class="q">${qsa.map(p=>`<li><b>${esc(cap(p.nome_socio))}</b><span class="sub"> · ${esc(cap(p.qualificacao_socio))}${p.data_entrada_sociedade?' desde '+esc(fData(p.data_entrada_sociedade)):''}${p.faixa_etaria?' · '+esc(p.faixa_etaria):''}</span></li>`).join('')}</ul>`:''}
   ${sec.length?`<h3>Atividades secundárias</h3><ul class="q">${sec.map(x=>`<li>${esc(fCnae(x.codigo))} · ${esc(cap(x.descricao))}</li>`).join('')}</ul>`:''}
@@ -591,10 +629,10 @@ function open(r){drR=r;const c=dig(r.cnpj),t=tels(r),s=store[c]||{},q=encodeURIC
   $('dr').classList.add('open');$('dr').setAttribute('aria-hidden','false');setTimeout(()=>$('drx').focus(),50)}
 function close(){$('dr').classList.remove('open');$('dr').setAttribute('aria-hidden','true');drR=null;render();renderL()}
 function setSt(r,k,n){const c=dig(r.cnpj);const o=store[c]||{r:slim(r),t:Date.now()};if(k!==undefined)o.s=k;if(n!==undefined)o.n=n;o.s=o.s||'novo';store[c]=o;save();fila('lista',[c])}
-const slim=r=>{const o={};for(const k of['cnpj','razao_social','nome_fantasia','cnae_fiscal','cnae_fiscal_descricao','municipio','uf','bairro','logradouro','descricao_tipo_de_logradouro','numero','complemento','cep','ddd_telefone_1','ddd_telefone_2','email','data_inicio_atividade','porte','opcao_pelo_mei','opcao_pelo_simples','capital_social','descricao_situacao_cadastral','identificador_matriz_filial','natureza_juridica','qsa','cnaes_secundarios'])o[k]=r[k];return o};
+const slim=r=>{const o={};for(const k of['cnpj','razao_social','nome_fantasia','cnae_fiscal','cnae_fiscal_descricao','municipio','uf','bairro','logradouro','descricao_tipo_de_logradouro','numero','complemento','cep','ddd_telefone_1','ddd_telefone_2','email','data_inicio_atividade','porte','opcao_pelo_mei','opcao_pelo_simples','capital_social','descricao_situacao_cadastral','identificador_matriz_filial','natureza_juridica','qsa','cnaes_secundarios'])o[k]=r[k];const tc=tels(r).filter(t=>comum(t,r));if(tc.length)o.tel_comum=tc;return o};
 
 /* ---------- exportação ---------- */
-const COLS=[['CNPJ',r=>fCnpj(r.cnpj)],['Razão social',r=>r.razao_social],['Nome fantasia',r=>r.nome_fantasia],['Situação',r=>sit(r)],['CNAE',r=>fCnae(r.cnae_fiscal)],['Atividade',r=>r.cnae_fiscal_descricao],['Telefone 1',r=>fTel(tels(r)[0]||'')],['Telefone 2',r=>fTel(tels(r)[1]||'')],['E-mail',mail],['Endereço',end],['Cidade',r=>r.municipio],['UF',r=>r.uf],['CEP',r=>r.cep],['Abertura',r=>fData(r.data_inicio_atividade)],['Porte',porte],['Capital social',r=>r.capital_social],['Sócios',r=>(r.qsa||[]).map(p=>p.nome_socio).join('; ')],['Pontos',score],['Status',r=>STS.find(x=>x[0]===store[dig(r.cnpj)]?.s)?.[1]||''],['Anotações',r=>store[dig(r.cnpj)]?.n||'']];
+const COLS=[['CNPJ',r=>fCnpj(r.cnpj)],['Razão social',r=>r.razao_social],['Nome fantasia',r=>r.nome_fantasia],['Situação',r=>sit(r)],['CNAE',r=>fCnae(r.cnae_fiscal)],['Atividade',r=>r.cnae_fiscal_descricao],['Decisor',r=>cap(decisor(r)?.nome||'')],['Cargo',r=>decisor(r)?.cargo||''],['Telefone 1',r=>fTel(telsO(r)[0]?.t||'')],['Tipo 1',r=>NIVEL[telsO(r)[0]?.n]||''],['Telefone 2',r=>fTel(telsO(r)[1]?.t||'')],['Tipo 2',r=>NIVEL[telsO(r)[1]?.n]||''],['E-mail',mail],['Endereço',end],['Cidade',r=>r.municipio],['UF',r=>r.uf],['CEP',r=>r.cep],['Abertura',r=>fData(r.data_inicio_atividade)],['Porte',porte],['Capital social',r=>r.capital_social],['Sócios',r=>(r.qsa||[]).map(p=>p.nome_socio).join('; ')],['Pontos',score],['Status',r=>STS.find(x=>x[0]===store[dig(r.cnpj)]?.s)?.[1]||''],['Anotações',r=>store[dig(r.cnpj)]?.n||'']];
 const table=(l,sep)=>[COLS.map(c=>c[0]),...l.map(r=>COLS.map(c=>c[1](r)??''))].map(row=>row.map(v=>{v=String(v);return sep===';'&&/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v.replace(/\t|\n/g,' ')}).join(sep)).join('\r\n');
 function dl(l,name){const b=new Blob(['\ufeff'+table(l,';')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('CSV baixado ('+l.length+' leads)')}
 const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -612,8 +650,8 @@ $('porte').addEventListener('change',savePref);$('cvis').addEventListener('chang
 $('f').addEventListener('submit',e=>{e.preventDefault();run(false)});
 $('more').addEventListener('click',()=>run(true));
 $('stop').addEventListener('click',()=>{abort=true});
-function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if(portes().length)a.push('porte '+[...document.querySelectorAll('#porte input:checked')].map(x=>x.parentNode.textContent.toLowerCase()).join(' ou '));if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
-for(const id of['sit','porte','ctel','ccel','cmat','cexp','cvis','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
+function resumo(){const a=[];const sv=$('sit').value;a.push(sv?'empresas '+sv.toLowerCase()+'s':'todas as situações');if($('ccel').checked)a.push('com celular');else if($('ctel').checked)a.push('com telefone');if($('cdec').checked)a.push('com provável número do decisor');else if($('ccon').checked)a.push('sem número só de contador');if(portes().length)a.push('porte '+[...document.querySelectorAll('#porte input:checked')].map(x=>x.parentNode.textContent.toLowerCase()).join(' ou '));if($('cmat').checked)a.push('só matriz');$('resumo').textContent='Mostrando '+a.join(', ')+'. Mude em Mais filtros.'}
+for(const id of['sit','porte','ctel','ccel','cmat','cdec','ccon','cexp','cvis','desde','cap','q','ord'])$(id).addEventListener('input',()=>{resumo();if(raw.length){if(id==='ord')anim=new Set();render()}});
 $('out').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-i]');if(tr&&!tr.classList.contains('sk'))open(cur[+tr.dataset.i])});
 $('out2').addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k!==undefined){e.target.open?fechadas.delete(k):fechadas.add(k);updSec()}},true);
 $('tsec').addEventListener('click',()=>{const d=[...document.querySelectorAll('.sec-c')],a=!d.some(x=>x.open);for(const x of d)x.open=a});
