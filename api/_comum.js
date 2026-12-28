@@ -64,6 +64,7 @@ function preparar() {
         expira_em timestamptz not null
       );
       create table if not exists leads_telefones (tel text not null, dono text not null, primary key (tel, dono));
+      create table if not exists leads_listas (id text primary key, nome text not null, criada_em timestamptz not null default now());
       create table if not exists leads_falhas (ip text not null, em timestamptz not null default now());
       create index if not exists leads_falhas_ip on leads_falhas (ip, em);
       -- fecha as tabelas para a API pública do Supabase; só as funções do site acessam
@@ -71,6 +72,7 @@ function preparar() {
       alter table leads_falhas enable row level security;
       alter table leads_usuarios enable row level security;
       alter table leads_sessoes enable row level security;
+      alter table leads_listas enable row level security;
       alter table leads_telefones enable row level security;
     `)).catch((e) => { pronto = null; throw e; });
   }
