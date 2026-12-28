@@ -1,5 +1,5 @@
 // Sincroniza entre aparelhos: empresas exportadas, já vistas e a "Minha lista".
-// Variáveis no projeto da Vercel: DATABASE_URL (criada pela integração Neon) e SENHA_ACESSO.
+// Variáveis no projeto da Vercel: POSTGRES_URL (criada pela integração Supabase) ou DATABASE_URL, e SENHA_ACESSO.
 const crypto = require('crypto');
 const { Pool } = require('pg');
 
@@ -10,8 +10,17 @@ const MAX_FALHAS = 10; // senhas erradas por IP a cada 15 minutos
 let pool;
 let pronto;
 
+// O Supabase usa certificado próprio, que o Node não reconhece: a conexão segue criptografada,
+// mas sem conferir a autoridade do certificado. Nos outros bancos a conferência continua.
+function conexao() {
+  const url = new URL(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+  if (!/\.supabase\.(com|co)$/.test(url.hostname)) return { connectionString: url.href };
+  url.search = '';
+  return { connectionString: url.href, ssl: { rejectUnauthorized: false } };
+}
+
 function banco() {
-  if (!pool) pool = new Pool({ connectionString: process.env.DATABASE_URL || process.env.POSTGRES_URL, max: 3 });
+  if (!pool) pool = new Pool({ ...conexao(), max: 3 });
   return pool;
 }
 
@@ -48,6 +57,9 @@ function preparar() {
       create index if not exists leads_empresas_lista_rev on leads_empresas (lista_rev);
       create table if not exists leads_falhas (ip text not null, em timestamptz not null default now());
       create index if not exists leads_falhas_ip on leads_falhas (ip, em);
+      -- fecha as tabelas para a API pública do Supabase; só esta função acessa
+      alter table leads_empresas enable row level security;
+      alter table leads_falhas enable row level security;
     `)).catch((e) => { pronto = null; throw e; });
   }
   return pronto;
